@@ -1,14 +1,143 @@
 # Reperio audit agent
 
-A single static binary that runs once on a server, reads its configuration without changing anything,
-and writes a JSON document of facts. It never sends anything over the network in audit mode.
+**A read-only audit agent for Linux servers and Plesk.** It runs once, looks at the server, and
+writes a single JSON file of facts. It changes nothing, installs nothing and sends nothing over the
+network.
 
-Development tools run in Docker: `./dev.sh test`, `./dev.sh vet`, `./dev.sh fmt`, `./dev.sh build`.
+The agent is the part of Reperio that runs on the
+audited server. The JSON file is then imported into the Reperio platform, which scores it and writes
+the audit report. The code is public so that anyone responsible for a server can read exactly what
+runs on it before allowing it.
 
-Security check before every release: `./security-check.sh` (gofmt, go vet, tests with the race
-detector, staticcheck, gosec, govulncheck against a local copy of the Go vulnerability database;
-pinned tool versions, nothing installed on the host, nothing about the code sent anywhere).
+## Guarantees
+
+- **Read-only.** No setting, package, account, scheduled task or website file is changed, and no
+  service is restarted. This is checked on a test server by comparing the disks before and after an
+  audit and by tracing every write, connection and SQL statement.
+- **Nothing leaves the server.** In audit mode the agent opens no outbound connection, except to the
+  websites hosted on the server itself (see [Network](#network)). The JSON file stays on the server
+  until you copy it.
+- **No personal data, no secret.** E-mail addresses, logins, mail subjects, passwords, keys and
+  tokens are never written. Before the file is written, a privacy filter checks every value; if
+  anything looks like personal data or a secret, the agent refuses to write the file and prints only
+  where it was found, never the value.
+- **A fixed list of commands.** Only the commands of
+  [`internal/runner/allowlist.go`](internal/runner/allowlist.go) can run: no shell, a time limit for
+  each command, low CPU and disk priority, and 17 minutes at most for the whole audit.
+- **Backups are never restored or opened.** The agent reads their list, their date and their result.
+
+## What it checks
+
+| Area | Examples |
+|---|---|
+| System | OS version, pending security updates, reboot required, disks, memory, time sync, failed services |
+| Security | SSH settings, firewall, Fail2ban, extra root accounts, recent SSH keys, suspicious scheduled tasks |
+| Integrity (`--deep`) | altered system packages, web shells and PHP hidden in images in website files |
+| Plesk | version, license, automatic updates, two-factor authentication of administrators, ModSecurity, Advisor |
+| Websites | PHP versions and settings, certificates, HTTPS redirect, exposed files, security headers |
+| Applications | WordPress (through WP Toolkit), Laravel and Node.js: versions, debug mode, public package versions |
+| Mail | SPF, DKIM, DMARC, antispam, sending limits, open relay, queue, signs of a stolen mailbox (counters only) |
+| Database | MariaDB version, memory settings, accounts without a password, slow query log |
+| Backups | schedules, date and result of the last backup, remote copy |
+
+On a server without Plesk, only the system, security and integrity checks run.
+
+## Requirements
+
+- Linux on x86-64, run as `root` (most Plesk commands require it).
+- Tested on Ubuntu 24.04 with Plesk Obsidian 18.0. Other distributions and versions may report some
+  facts as unknown: a missing fact is written as unknown, it never stops the audit.
+
+## Usage
+
+Build the binary (see [Development](#development)), copy it to the server, then:
+
+```bash
+install -d -m 700 /root/audit
+cp agent-linux-amd64 /root/audit/agent
+/root/audit/agent audit --out /root/audit/audit.json --deep
+```
+
+| Option | Meaning |
+|---|---|
+| `--out FILE` | File to write. It must not exist yet; it is created with mode 0600. |
+| `--deep` | Adds the slower integrity checks (`dpkg -V`, scan of website files). |
+| `--only a,b` | Runs only these collectors: `system`, `security`, `integrity`, `plesk`, `web`, `mail`, `database`, `backups`, `apps`, `exposure`, `wordpress`. |
+
+`agent version` prints the version.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | File written |
+| 1 | File error |
+| 2 | Usage error |
+| 3 | Refused: personal data or a secret was found (paths printed, never values) |
+| 4 | Stopped: the audit exceeded its time limit (no file is left) |
+
+Run the audit while the websites have visitors: PHP workers are measured every 5 seconds during the
+whole audit, and a site that never runs PHP during that time cannot be measured.
+
+### Removing it
+
+Copy `audit.json` away, then:
+
+```bash
+rm -r /root/audit
+```
+
+Nothing else of the agent remains on the server.
+
+## Effect on the server
+
+Measured on a 4-CPU test server with 5 websites and `--deep`: 2 to 3 minutes, 120 MB of memory,
+19 % of the processors on average. The websites answered as fast as without the audit.
+
+The tools the agent runs leave their usual traces, as when an administrator uses Plesk: Plesk, APT
+and Imunify logs, Plesk and WP Toolkit caches, Plesk usage counters, and website and firewall logs
+for the probes described below. The details are in
+[docs/running-an-audit.md](docs/running-an-audit.md).
+
+### Network
+
+To check certificates, exposed files and response headers, the agent connects to each hosted website
+on the address it is served from, on the server itself: about twenty GET requests per site, 2 KB read
+at most, no redirect followed. A file counts as exposed only when its content is recognised, and that
+content is never written. Fail2ban ignores the server's own addresses by default, so these requests
+ban no one.
+
+## Output
+
+One JSON document, versioned by `schema_version`, with one section per collector. Each section has a
+status (`ok`, `unknown`, `not_applicable`) and its facts. Examples:
+
+- mail logs are reduced to counters per hosted domain;
+- for Laravel and Node.js applications, only the names and versions of public packages are listed;
+  private packages are counted, never named;
+- known vulnerabilities are not looked up by the agent: the platform compares the versions with its
+  own copy of the public databases.
+
+## Development
+
+Everything runs in Docker; nothing is installed on the host.
+
+```bash
+./dev.sh test    # tests
+./dev.sh vet     # go vet
+./dev.sh fmt     # gofmt
+./dev.sh build   # static binary in dist/agent-linux-amd64
+```
+
+`./security-check.sh` runs before every release: gofmt, go vet, tests with the race detector,
+staticcheck, gosec, govulncheck against a local copy of the Go vulnerability database, and gitleaks.
+Tool versions are pinned.
+
+Test data in `testdata/` comes from a test server and is anonymised with `scripts/anonymize.py`.
+
+## Security
+
+Please report vulnerabilities privately through GitHub (**Security › Report a vulnerability**), not in a
+public issue.
 
 ## License
 
-Apache License 2.0, see `LICENSE`.
+[Apache License 2.0](LICENSE).
