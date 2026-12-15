@@ -1,0 +1,36 @@
+Grey listing configuration.
+
+Grey listing checking  enabled
+Grey interval          5 minutes
+Expire interval        51840 minutes
+Penalty interval       2 minutes
+Penalty                disabled
+Personal grey listing
+configuration          allowed
+
+Server-wide black list:
+
+Server-wide white list:
+
+White domains patterns list:
+ *.office365.com
+ *.outlook.com
+ *.outlook.office.com
+ *facebook.com
+ *google.com
+ *mail.ru
+ *parallels.com
+ *plesk.com
+ *rambler.ru
+ *yahoo.com
+ *yandex.ru
+
+Black domains patterns list:
+ *[0-9][0-9]-[0-9][0-9]-[0-9][0-9]*
+ *[0-9][0-9].[0-9][0-9].[0-9][0-9]*
+ *[0-9][0-9][0-9]-[0-9][0-9][0-9]-[0-9][0-9][0-9]*
+ *[0-9][0-9][0-9].[0-9][0-9][0-9].[0-9[0-9]][0-9]*
+ dsl|broadband|hsd
+ dynamic|static|ppp|dyn-ip|dial-up
+
+SUCCESS: Gathering of server wide information complete.

@@ -1,0 +1,30 @@
+include-logs:	true
+include-remote-databases:	true
+include-mailboxes:	true
+include-maillists:	true
+include-domaindumps:	true
+restart-apache:	0
+disable-updater:	false
+include-databases:	true
+count-type:	block
+email-password-hashing:	false
+ssl-protocols:	TLSv1.2 TLSv1.3
+ssl-ciphers:	EECDH+AESGCM:EECDH+AESCCM:EECDH+CHACHA20:EECDH+ARIAGCM
+ssl-cipher-server-order:	false
+force-db-prefix:	false
+force-db-user-prefix:	false
+low-priority:	false
+compression-level:	fast
+allow-local-ftp-backup:	false
+max-backup-files:	-1
+keep-local-backup:	false
+max-backup-processes:	10
+backup-encryption-key-type:	plesk-encryption-key
+autoupdates:	true
+autoupdates-email-notification:	user@example.invalid
+autoupdates-third-party:	true
+crontab-secure-shell:	/opt/psa/bin/chrootsh
+traffic-direction:	both
+sftp:	false
+sftp-port:	8023
+panel-certificate:	Lets Encrypt certificate

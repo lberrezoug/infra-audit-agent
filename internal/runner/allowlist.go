@@ -1,0 +1,107 @@
+package runner
+
+import (
+	"regexp"
+	"time"
+)
+
+// DomainPattern matches a lowercase host name with at least two labels.
+var DomainPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$`)
+
+var (
+	tokenPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
+	unitPattern  = regexp.MustCompile(`^(ssh|sshd)$`)
+)
+
+const (
+	plesk   = "/usr/sbin/plesk"
+	sqlite3 = "/usr/bin/sqlite3"
+	wptDB   = "file:/usr/local/psa/var/modules/wp-toolkit/wp-toolkit.sqlite3?mode=ro"
+)
+
+// pmmDumpQuery asks pmmcli for the server-level dumps in the default local storage.
+var pmmDumpQuery = []byte(`<?xml version="1.0"?><dump-list-query><dumps-storage-credentials storage-type="local"><root-dir>/var/lib/psa/dumps</root-dir></dumps-storage-credentials><object-specification type="server" guid="" name=""/></dump-list-query>`)
+
+func p(id string, args ...string) Spec { return Spec{ID: id, Path: plesk, Args: args} }
+
+// Allowlist returns every command the agent may run. All of them only read.
+// Sources: see the project's list of validated data sources.
+func Allowlist() []Spec {
+	return []Spec{
+		// System
+		{ID: "uname-r", Path: "/usr/bin/uname", Args: []string{"-r"}},
+		{ID: "failed-units", Path: "/usr/bin/systemctl", Args: []string{"--failed", "--no-legend", "--plain"}},
+		{ID: "unit-enabled", Path: "/usr/bin/systemctl", Args: []string{"is-enabled", "{}"}, ExtraPattern: tokenPattern},
+		{ID: "ntp-synced", Path: "/usr/bin/timedatectl", Args: []string{"show", "-p", "NTPSynchronized"}},
+		{ID: "df-blocks", Path: "/usr/bin/df", Args: []string{"-P", "-k"}},
+		{ID: "df-inodes", Path: "/usr/bin/df", Args: []string{"-P", "-i"}},
+		{ID: "apt-simulate", Path: "/usr/bin/apt-get", Args: []string{"-s", "-o", "Debug::NoLocking=1", "dist-upgrade"}, Timeout: 120 * time.Second},
+		// Security
+		{ID: "sshd-config", Path: "/usr/sbin/sshd", Args: []string{"-T"}},
+		{ID: "f2b-status", Path: "/usr/bin/fail2ban-client", Args: []string{"status"}},
+		{ID: "f2b-get", Path: "/usr/bin/fail2ban-client", Args: []string{"get", "{}", "{}"}, ExtraPattern: tokenPattern},
+		{ID: "iptables-rules", Path: "/usr/sbin/iptables", Args: []string{"-S"}},
+		{ID: "ip6tables-rules", Path: "/usr/sbin/ip6tables", Args: []string{"-S"}},
+		{ID: "listening", Path: "/usr/bin/ss", Args: []string{"-tulnH"}},
+		{ID: "ssh-journal", Path: "/usr/bin/journalctl", Args: []string{"--since", "-24h", "--no-pager", "-q", "-o", "short-iso", "-u", "{}"}, ExtraPattern: unitPattern},
+		{ID: "dpkg-verify", Path: "/usr/bin/dpkg", Args: []string{"-V"}, Timeout: 180 * time.Second},
+		{ID: "imunify-version", Path: "/usr/bin/imunify-antivirus", Args: []string{"version"}},
+		{ID: "imunify-malicious", Path: "/usr/bin/imunify-antivirus", Args: []string{"malware", "malicious", "list", "--json"}, Timeout: 60 * time.Second},
+		// Plesk
+		p("plesk-version", "version"),
+		p("license", "bin", "keyinfo", "--list"),
+		p("extensions", "bin", "extension", "--list"),
+		p("extension-versions", "db", "-Ne", "select name, version from Modules"),
+		p("server-pref", "bin", "server_pref", "--show"),
+		p("waf", "bin", "server_pref", "--show-web-app-firewall"),
+		p("ip-ban", "bin", "ip_ban", "--info"),
+		p("advisor-rating", "ext", "advisor", "--rating", "-format", "json"),
+		p("advisor-list", "ext", "advisor", "--advice-list", "-format", "json"),
+		p("mfa-accounts", "ext", "mfa", "accounts", "--json"),
+		// Never "repair mysql": even with -n it creates and drops a test database and user.
+		{ID: "repair-db", Path: plesk, Args: []string{"repair", "db", "-n"}, Timeout: 300 * time.Second},
+		{ID: "repair-fs", Path: plesk, Args: []string{"repair", "fs", "-n"}, Timeout: 300 * time.Second},
+		{ID: "repair-sysusers", Path: plesk, Args: []string{"repair", "sysusers", "-n"}, Timeout: 300 * time.Second},
+		{ID: "repair-ftp", Path: plesk, Args: []string{"repair", "ftp", "-n"}, Timeout: 300 * time.Second},
+		// Web and PHP
+		p("php-handlers", "bin", "php_handler", "--list"),
+		{ID: "php-usage", Path: plesk, Args: []string{"bin", "php_handler", "--get-usage", "-id", "{}"}, ExtraPattern: tokenPattern},
+		p("domains", "bin", "domain", "--list"),
+		{ID: "site-info", Path: plesk, Args: []string{"bin", "site", "--info", "{}"}, ExtraPattern: DomainPattern},
+		p("http3", "bin", "http3_pref", "--status"),
+		p("perf-info", "ext", "performance-booster", "info"),
+		p("perf-db", "ext", "performance-booster", "db:list-settings"),
+		p("node-list", "ext", "nodejs", "--list"),
+		{ID: "node-info", Path: plesk, Args: []string{"ext", "nodejs", "--info", "-domain", "{}"}, ExtraPattern: DomainPattern},
+		// WordPress
+		p("wpt-list", "ext", "wp-toolkit", "--list", "-format", "json"),
+		{ID: "wpt-props", Path: sqlite3, Args: []string{"-readonly", "-json", wptDB,
+			"select instanceId, name, value from InstanceProperties where name in ('securityCheckersStatus','securityRiskCache','statisticsVulnerabilitiesCountFoundActive','amountOfPluginsWithUpdates','amountOfThemesWithUpdates','isInfected')"}},
+		// Mail
+		p("mail-options", "bin", "mailserver", "--info", "options"),
+		p("mail-spf", "bin", "mailserver", "--info", "spf"),
+		p("greylisting", "bin", "grey_listing", "--info-server"),
+		p("spamassassin", "bin", "spamassassin", "--info-server"),
+		{ID: "mail-queue", Path: "/usr/sbin/postqueue", Args: []string{"-j"}},
+		{ID: "postfix-tls", Path: "/usr/sbin/postconf", Args: []string{"smtpd_tls_protocols", "smtpd_tls_auth_only"}},
+		{ID: "dovecot-config", Path: "/usr/bin/doveconf", Args: []string{"-n"}},
+		{ID: "doveconf-auth", Path: "/usr/bin/doveconf", Args: []string{"auth_mechanisms"}},
+		{ID: "postconf-helo", Path: "/usr/sbin/postconf", Args: []string{"smtp_helo_name", "smtp_bind_address", "myhostname"}},
+		p("domain-aliases", "db", "-Ne", "select name from domain_aliases"),
+		// Mailboxes forwarding outside the server (domain and count only).
+		p("mail-forwards", "db", "-Ne", "select d.name, count(distinct m.id) from mail m join domains d on d.id = m.dom_id join mail_redir r on r.mn_id = m.id where m.mail_group = 'true' and lower(substring_index(r.address, '@', -1)) not in (select lower(name) from domains union select lower(name) from domain_aliases) group by d.name"),
+		// Databases
+		p("db-version", "db", "-Ne", "select version()"),
+		p("db-status", "db", "-Ne", "show global status"),
+		p("db-variables", "db", "-Ne", "show global variables where Variable_name in ('slow_query_log','innodb_buffer_pool_size','max_connections','innodb_flush_log_at_trx_commit','key_buffer_size','aria_pagecache_buffer_size','innodb_log_buffer_size','query_cache_size','sort_buffer_size','read_buffer_size','read_rnd_buffer_size','join_buffer_size','thread_stack','binlog_cache_size')"),
+		p("db-engines", "db", "-Ne", "select engine, count(*) from information_schema.tables where table_schema not in ('mysql','sys','information_schema','performance_schema') group by engine"),
+		p("db-empty-passwords", "db", "-Ne", "select count(*) from mysql.user where authentication_string = '' and plugin not in ('unix_socket','auth_socket','mysql_no_login') and user not in ('mariadb.sys','mysql.sys','mysql.session','mysql.infoschema')"),
+		// Backups
+		p("backup-schedules", "bin", "scheduled-backup", "--list"),
+		// Date of the last successful backup for each storage, kept by Plesk itself:
+		// the remote storage is never contacted. Only dates are read, no credentials.
+		p("backup-last", "db", "-Ne", "select param, value from BackupsSettings where type = 'server' and param like 'backup%last_backup_time'"),
+		p("backup-other-levels", "db", "-Ne", "select count(*) from BackupsScheduled where active = 'true' and obj_type <> 'server'"),
+		{ID: "pmm-dumps", Path: "/usr/local/psa/admin/bin/pmmcli", Args: []string{"--get-dumps-list"}, Stdin: pmmDumpQuery, Timeout: 120 * time.Second},
+	}
+}

@@ -1,0 +1,94 @@
+
+General
+=============================
+Domain ID:                              3
+Domain name:                            lab-mail.test
+Owner's contact name:                   Example Owner (admin)
+Domain status:                          OK
+Creation date:                          Dec 8, 2026
+Expiration date:                        Unlimited
+Disk space limit:                       10.0 GB
+Size:                                   440 KB
+Total size of local backup files (if enabled in Server Settings):0 B
+Traffic limit:                          100 GB
+Traffic:                                19.7 KB/Month
+Description:                            
+Description for the administrator:      
+External ID:                            
+
+Hosting
+=============================
+Hosting type:                           Physical hosting
+IP Address:                             192.0.2.10
+FTP Login:                              labmail
+FTP Password:                           ************
+SSH access to the server shell under the subscription's system user:/bin/false
+Hard disk quota:                        Unlimited (not supported)
+Disk space used by httpdocs:            36.0 KB
+Disk space used by Log files and statistical reports:68.0 KB
+Certificate:                            lab-expired
+SSL/TLS support:                        On
+Permanent SEO-safe 301 redirect from HTTP to HTTPS:On
+SSI support:                            No
+PHP support:                            Yes
+CGI support:                            No
+Perl support:                           No
+Python support:                         No
+FastCGI support:                        Yes
+Custom error documents:                 No
+Web statistics:                         GoAccess
+Anonymous FTP:                          No
+Disk space used by Anonymous FTP:       0 B
+
+Web Users
+=============================
+Total :                                 0
+SSI support:                            0
+PHP support:                            0
+CGI support:                            0
+Perl support:                           0
+Python support:                         0
+FastCGI support:                        0
+Total size:                             0 B
+
+Mail Accounts
+=============================
+Mail service:                           Enabled
+Total :                                 2
+Access to Plesk:                        0
+Mailboxes:                              2
+Mail forwardings:                       0
+Auto-replies:                           0
+Total size:                             320 KB
+Mail autodiscover:                      On
+
+Mailing Lists
+=============================
+Mailing list service:                   Off
+Total :                                 0
+Total size:                             0 B
+
+Databases
+=============================
+Total :                                 0
+Total size:                             0 B
+
+
+Logrotation info
+==============================
+Log rotation status:                    Off
+Log rotation condition:                 10240KB (by size)
+Maximum number of log files:            1
+Compress log files:                     true
+Send processed log files to email:      
+
+
+--WWW-Root--: /var/www/vhosts/lab-mail.test/httpdocs
+
+
+Subscription Information
+==============================
+The domain is not subscribed to a service plan.
+
+
+SUCCESS: Gathering information for 'lab-mail.test' completed.

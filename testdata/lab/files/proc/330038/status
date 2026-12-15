@@ -1,0 +1,9 @@
+Name:	mariadbd
+Umask:	0022
+PPid:	1
+Uid:	110	110	110	110
+State:	S (sleeping)
+VmRSS:	207472 kB
+RssAnon:	180208 kB
+RssFile:	17024 kB
+RssShmem:	19328 kB

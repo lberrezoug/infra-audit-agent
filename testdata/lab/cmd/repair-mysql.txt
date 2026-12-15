@@ -1,0 +1,9 @@
+
+Checking MariaDB/MySQL database servers ............................. [OK]
+
+Repair databases on available servers ............................... [OK]
+
+Repair database users on available servers .......................... [OK]
+
+Error messages: 0; Warnings: 0; Errors resolved: 0
+

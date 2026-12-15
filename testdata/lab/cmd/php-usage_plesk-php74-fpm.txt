@@ -1,0 +1,2 @@
+  id:       domain:
+    1  lab-php.test

@@ -1,0 +1,111 @@
+Registered optimizations:
+  Optimization group: Optimize the web server
+    Stage: Speed up web server static file access
+    Description: Configures static file cache.
+    Version: 1.0
+    Stage: Speed up web server compression
+    Description: Configures the optimal GZIP/Brotli compression.
+    Version: 1.0
+  Stage: Optimize PHP settings
+  Description: Enables JIT compilation and the realpath cache.
+  Version: 1.0
+  Stage: Switch to a modern PHP version (plesk-php84-fpm)
+  Description: Modern PHP versions are generally faster, but may introduce breaking changes to the existing code.
+  Version: 1.0
+
+Domain statuses:
+  Domain name: node.lab-php.test
+    Optimization group: webserver
+      Stage: Speed up web server static file access
+        Status: NOT_OPTIMIZED
+        Last error: None
+        Version: 
+      Stage: Speed up web server compression
+        Status: NOT_OPTIMIZED
+        Last error: None
+        Version: 
+    Stage: Optimize PHP settings
+      Status: NOT_OPTIMIZED
+      Last error: None
+      Version: 
+    Stage: Switch to a modern PHP version (plesk-php84-fpm)
+      Status: OPTIMIZED
+      Last error: None
+      Version: 1.0
+
+  Domain name: laravel.lab-php.test
+    Optimization group: webserver
+      Stage: Speed up web server static file access
+        Status: NOT_OPTIMIZED
+        Last error: None
+        Version: 
+      Stage: Speed up web server compression
+        Status: NOT_OPTIMIZED
+        Last error: None
+        Version: 
+    Stage: Optimize PHP settings
+      Status: OPTIMIZED
+      Last error: None
+      Version: 1.0
+    Stage: Switch to a modern PHP version (plesk-php84-fpm)
+      Status: OPTIMIZED
+      Last error: None
+      Version: 1.0
+
+  Domain name: lab-wp.test
+    Optimization group: webserver
+      Stage: Speed up web server static file access
+        Status: OPTIMIZED
+        Last error: None
+        Version: 1.0
+      Stage: Speed up web server compression
+        Status: OPTIMIZED
+        Last error: None
+        Version: 1.0
+    Stage: Optimize PHP settings
+      Status: OPTIMIZED
+      Last error: None
+      Version: 1.0
+    Stage: Switch to a modern PHP version (plesk-php84-fpm)
+      Status: OPTIMIZED
+      Last error: None
+      Version: 1.0
+
+  Domain name: lab-php.test
+    Optimization group: webserver
+      Stage: Speed up web server static file access
+        Status: NOT_OPTIMIZED
+        Last error: None
+        Version: 
+      Stage: Speed up web server compression
+        Status: NOT_OPTIMIZED
+        Last error: None
+        Version: 
+    Stage: Optimize PHP settings
+      Status: NOT_OPTIMIZED
+      Last error: None
+      Version: 
+    Stage: Switch to a modern PHP version (plesk-php84-fpm)
+      Status: NOT_OPTIMIZED
+      Last error: None
+      Version: 
+
+  Domain name: lab-mail.test
+    Optimization group: webserver
+      Stage: Speed up web server static file access
+        Status: NOT_OPTIMIZED
+        Last error: None
+        Version: 
+      Stage: Speed up web server compression
+        Status: NOT_OPTIMIZED
+        Last error: None
+        Version: 
+    Stage: Optimize PHP settings
+      Status: NOT_OPTIMIZED
+      Last error: None
+      Version: 
+    Stage: Switch to a modern PHP version (plesk-php84-fpm)
+      Status: OPTIMIZED
+      Last error: None
+      Version: 1.0
+

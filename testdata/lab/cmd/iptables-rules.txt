@@ -1,0 +1,24 @@
+-P INPUT ACCEPT
+-P FORWARD ACCEPT
+-P OUTPUT ACCEPT
+-N f2b-plesk-modsecurity
+-N f2b-recidive
+-N f2b-ssh
+-A INPUT -p tcp -m tcp --dport 22 -j f2b-ssh
+-A INPUT -p udp -m multiport --dports 80,443,7080,7081 -j f2b-plesk-modsecurity
+-A INPUT -p tcp -m multiport --dports 80,443,7080,7081 -j f2b-plesk-modsecurity
+-A INPUT -p tcp -j f2b-recidive
+-A f2b-plesk-modsecurity -j RETURN
+-A f2b-recidive -s 203.0.113.1/32 -j REJECT --reject-with icmp-port-unreachable
+-A f2b-recidive -s 203.0.113.2/32 -j REJECT --reject-with icmp-port-unreachable
+-A f2b-recidive -s 203.0.113.3/32 -j REJECT --reject-with icmp-port-unreachable
+-A f2b-recidive -s 203.0.113.4/32 -j REJECT --reject-with icmp-port-unreachable
+-A f2b-recidive -s 203.0.113.5/32 -j REJECT --reject-with icmp-port-unreachable
+-A f2b-recidive -s 203.0.113.6/32 -j REJECT --reject-with icmp-port-unreachable
+-A f2b-recidive -s 203.0.113.7/32 -j REJECT --reject-with icmp-port-unreachable
+-A f2b-recidive -s 203.0.113.8/32 -j REJECT --reject-with icmp-port-unreachable
+-A f2b-recidive -s 203.0.113.9/32 -j REJECT --reject-with icmp-port-unreachable
+-A f2b-recidive -s 203.0.113.10/32 -j REJECT --reject-with icmp-port-unreachable
+-A f2b-recidive -s 203.0.113.11/32 -j REJECT --reject-with icmp-port-unreachable
+-A f2b-recidive -j RETURN
+-A f2b-ssh -j RETURN

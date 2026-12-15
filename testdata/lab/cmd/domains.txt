@@ -1,0 +1,5 @@
+lab-mail.test
+lab-php.test
+lab-wp.test
+laravel.lab-php.test
+node.lab-php.test

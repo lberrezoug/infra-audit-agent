@@ -1,0 +1,2 @@
+Success: WordPress installation verifies against checksums.
+

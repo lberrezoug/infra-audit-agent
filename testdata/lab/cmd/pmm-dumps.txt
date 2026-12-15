@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<response>
+    <errcode>0</errcode>
+    <errmsg></errmsg>
+    <data>
+        <dump-list>
+            <dump name="backup_info_2612080013.xml" fullname="backup_info_2612080013.xml" isFull="true" has-parent="false" creation-date="2612080013" description="Scheduled Backup. All configuration and content." size="132457441" owner-guid="03506a21-a034-4f2f-8da9-1cf0229ba53f" owner-type="server" verification-string="$AES-128-CBC$VTDwOBWMLBEeWWjZR6Ezww==$O9Z4J5xeq6NlB2NEpDOILxwuzetPUTx+UejjsMepX4k=" encryption-type="panel-key" dump-version="18.0.82" dump-original-version="18.0.82" dump-format="panel" content-included="true" profile-log-path=".discovered/backup_info_2612080013/profile.log">
+                <backup-object type="server" name="admin" guid="03506a21-a034-4f2f-8da9-1cf0229ba53f"/>
+                <dump-status dump-status="OK" backup-process-status="SUCCESS">
+                    <details>
+                        <message>backup_info_2612080013.xml: </message>
+                    </details>
+                </dump-status>
+                <storages>
+                    <storage>local</storage>
+                </storages>
+                <marker>scheduled_daily</marker>
+            </dump>
+            <dump name="backup_info_2612080013_2612090013.xml" fullname="backup_info_2612080013_2612090013.xml" increment-base="2612080013" isFull="true" has-parent="false" creation-date="2612090013" description="Scheduled Backup. All configuration and content." size="175755320" owner-guid="03506a21-a034-4f2f-8da9-1cf0229ba53f" owner-type="server" verification-string="$AES-128-CBC$t5xSZsX52E92s3SLxEgXKQ==$tfVruZnGNh4VsUmn0of9UA4CfqGGCUpKi5rWYPNd41s=" encryption-type="panel-key" dump-version="18.0.82" dump-original-version="18.0.82" dump-format="panel" content-included="true" profile-log-path=".discovered/backup_info_2612080013_2612090013/profile.log">
+                <backup-object type="server" name="admin" guid="03506a21-a034-4f2f-8da9-1cf0229ba53f"/>
+                <dump-status dump-status="OK" backup-process-status="SUCCESS">
+                    <details>
+                        <message>backup_info_2612080013_2612090013.xml: </message>
+                    </details>
+                </dump-status>
+                <storages>
+                    <storage>local</storage>
+                </storages>
+                <marker>scheduled_daily</marker>
+            </dump>
+        </dump-list>
+    </data>
+</response>

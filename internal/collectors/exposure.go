@@ -1,0 +1,71 @@
+package collectors
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"agent/internal/collect"
+	"agent/internal/exposure"
+)
+
+const (
+	// maxExposureSites bounds the sites examined from the outside.
+	maxExposureSites = 500
+	// exposureBudget bounds the whole section; sites left are "skipped".
+	exposureBudget = 5 * time.Minute
+	// siteBudget bounds the probes of one site.
+	siteBudget = 30 * time.Second
+)
+
+// Exposure reports what anyone on the Internet sees of each site: sensitive
+// files handed out, information pages and protection headers.
+type Exposure struct{}
+
+func (Exposure) Name() string               { return "exposure" }
+func (Exposure) Applies(e collect.Env) bool { return e.HasPlesk }
+
+func (Exposure) Collect(ctx context.Context, d collect.Deps) (map[string]any, error) {
+	if d.Probe == nil {
+		return nil, fmt.Errorf("no prober")
+	}
+	hosted, domains := hostedSites(ctx, d)
+	if domains == nil {
+		return nil, fmt.Errorf("hosted domains could not be listed")
+	}
+	if len(domains) > maxExposureSites {
+		return nil, fmt.Errorf("more than %d sites", maxExposureSites)
+	}
+	ctx, cancel := context.WithTimeout(ctx, exposureBudget)
+	defer cancel()
+	sites := []any{}
+	for _, dom := range domains {
+		h, ok := hosted[dom]
+		switch {
+		case !ok || h.hosting == "unknown":
+			sites = append(sites, map[string]any{"domain": dom, "status": "unknown"})
+			continue
+		case h.hosting == "none":
+			sites = append(sites, map[string]any{"domain": dom, "status": "no_hosting"})
+			continue
+		case ctx.Err() != nil:
+			sites = append(sites, map[string]any{"domain": dom, "status": "skipped"})
+			continue
+		}
+		p := siteProber(d.Probe, h.ssl)
+		siteCtx, done := context.WithTimeout(ctx, siteBudget)
+		r := exposure.Look(siteCtx, p, h.ip, dom, exposure.Common)
+		done()
+		s := map[string]any{"domain": dom, "status": "unreachable", "ssl": h.ssl}
+		if r.Reachable {
+			status := "ok"
+			if r.Errors > 0 {
+				status = "partial" // some answers are missing: nothing found is not proof
+			}
+			s["status"], s["catch_all"], s["files"], s["info_pages"], s["headers"], s["probe_errors"] =
+				status, r.CatchAll, toAny(r.Files), toAny(r.InfoPages), r.Headers, r.Errors
+		}
+		sites = append(sites, s)
+	}
+	return map[string]any{"sites": sites}, nil
+}

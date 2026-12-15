@@ -1,0 +1,3 @@
+smtp_helo_name = $myhostname
+smtp_bind_address =
+myhostname = host.example.test

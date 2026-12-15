@@ -1,0 +1,4 @@
+PATH=/usr/local/sbin:/usr/sbin:/sbin:/usr/local/bin:/usr/bin:/bin
+
+# Daily package integrity check (DEF-37676)
+47 2 * * *   root   bash -c 'sleep $((RANDOM \% 1800))'; /usr/libexec/report-command-error /opt/imunify360/venv/share/imunify360/scripts/imunify-check-pkg-integrity >/dev/null 2>&1

@@ -1,0 +1,1 @@
+The PHP handler with ID "plesk-php74-cgi" is not used.

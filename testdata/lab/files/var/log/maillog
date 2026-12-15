@@ -1,0 +1,33 @@
+Dec  9 06:53:46 host postfix/qmgr[330428]: 435ACCAC96: from=<a@lab-mail.test>, size=1020, nrcpt=1 (queue active)
+Dec  9 06:54:16 host postfix/smtp[391066]: connect to 192.0.2.1[192.0.2.1]:25: Connection timed out
+Dec  9 06:54:16 host postfix/smtp[391066]: 435ACCAC96: to=<x@[192.0.2.1]>, relay=none, delay=56780, delays=56750/0.03/30/0, dsn=4.4.1, status=deferred (connect to 192.0.2.1[192.0.2.1]:25: Connection timed out)
+Dec  9 08:03:46 host postfix/qmgr[330428]: 435ACCAC96: from=<a@lab-mail.test>, size=1020, nrcpt=1 (queue active)
+Dec  9 08:04:16 host postfix/smtp[395989]: connect to 192.0.2.1[192.0.2.1]:25: Connection timed out
+Dec  9 08:04:16 host postfix/smtp[395989]: 435ACCAC96: to=<x@[192.0.2.1]>, relay=none, delay=60980, delays=60950/0.03/30/0, dsn=4.4.1, status=deferred (connect to 192.0.2.1[192.0.2.1]:25: Connection timed out)
+Dec  9 09:13:46 host postfix/qmgr[330428]: 435ACCAC96: from=<a@lab-mail.test>, size=1020, nrcpt=1 (queue active)
+Dec  9 09:14:16 host postfix/smtp[398507]: connect to 192.0.2.1[192.0.2.1]:25: Connection timed out
+Dec  9 09:14:16 host postfix/smtp[398507]: 435ACCAC96: to=<x@[192.0.2.1]>, relay=none, delay=65180, delays=65150/0.02/30/0, dsn=4.4.1, status=deferred (connect to 192.0.2.1[192.0.2.1]:25: Connection timed out)
+Dec  9 10:23:46 host postfix/qmgr[330428]: 435ACCAC96: from=<a@lab-mail.test>, size=1020, nrcpt=1 (queue active)
+Dec  9 10:24:16 host postfix/smtp[401025]: connect to 192.0.2.1[192.0.2.1]:25: Connection timed out
+Dec  9 10:24:16 host postfix/smtp[401025]: 435ACCAC96: to=<x@[192.0.2.1]>, relay=none, delay=69380, delays=69350/0.02/30/0, dsn=4.4.1, status=deferred (connect to 192.0.2.1[192.0.2.1]:25: Connection timed out)
+Dec  9 11:33:46 host postfix/qmgr[330428]: 435ACCAC96: from=<a@lab-mail.test>, size=1020, nrcpt=1 (queue active)
+Dec  9 11:34:16 host postfix/smtp[411027]: connect to 192.0.2.1[192.0.2.1]:25: Connection timed out
+Dec  9 11:34:16 host postfix/smtp[411027]: 435ACCAC96: to=<x@[192.0.2.1]>, relay=none, delay=73580, delays=73550/0.02/30/0, dsn=4.4.1, status=deferred (connect to 192.0.2.1[192.0.2.1]:25: Connection timed out)
+Dec  9 12:43:46 host postfix/qmgr[330428]: 435ACCAC96: from=<a@lab-mail.test>, size=1020, nrcpt=1 (queue active)
+Dec  9 12:44:16 host postfix/smtp[449287]: connect to 192.0.2.1[192.0.2.1]:25: Connection timed out
+Dec  9 12:44:16 host postfix/smtp[449287]: 435ACCAC96: to=<x@[192.0.2.1]>, relay=none, delay=77780, delays=77750/0.03/30/0, dsn=4.4.1, status=deferred (connect to 192.0.2.1[192.0.2.1]:25: Connection timed out)
+Dec  9 13:53:46 host postfix/qmgr[330428]: 435ACCAC96: from=<a@lab-mail.test>, size=1020, nrcpt=1 (queue active)
+Dec  9 13:54:16 host postfix/smtp[451573]: connect to 192.0.2.1[192.0.2.1]:25: Connection timed out
+Dec  9 13:54:16 host postfix/smtp[451573]: 435ACCAC96: to=<x@[192.0.2.1]>, relay=none, delay=81981, delays=81950/0.03/30/0, dsn=4.4.1, status=deferred (connect to 192.0.2.1[192.0.2.1]:25: Connection timed out)
+Dec  9 15:03:46 host postfix/qmgr[330428]: 435ACCAC96: from=<a@lab-mail.test>, size=1020, nrcpt=1 (queue active)
+Dec  9 15:04:16 host postfix/smtp[453857]: connect to 192.0.2.1[192.0.2.1]:25: Connection timed out
+Dec  9 15:04:16 host postfix/smtp[453857]: 435ACCAC96: to=<x@[192.0.2.1]>, relay=none, delay=86181, delays=86151/0.03/30/0, dsn=4.4.1, status=deferred (connect to 192.0.2.1[192.0.2.1]:25: Connection timed out)
+Dec  9 16:13:46 host postfix/qmgr[330428]: 435ACCAC96: from=<a@lab-mail.test>, size=1020, nrcpt=1 (queue active)
+Dec  9 16:14:16 host postfix/smtp[456141]: connect to 192.0.2.1[192.0.2.1]:25: Connection timed out
+Dec  9 16:14:16 host postfix/smtp[456141]: 435ACCAC96: to=<x@[192.0.2.1]>, relay=none, delay=90380, delays=90350/0.02/30/0, dsn=4.4.1, status=deferred (connect to 192.0.2.1[192.0.2.1]:25: Connection timed out)
+Dec  9 17:23:46 host postfix/qmgr[330428]: 435ACCAC96: from=<a@lab-mail.test>, size=1020, nrcpt=1 (queue active)
+Dec  9 17:24:16 host postfix/smtp[459109]: connect to 192.0.2.1[192.0.2.1]:25: Connection timed out
+Dec  9 17:24:16 host postfix/smtp[459109]: 435ACCAC96: to=<x@[192.0.2.1]>, relay=none, delay=94580, delays=94550/0.03/30/0, dsn=4.4.1, status=deferred (connect to 192.0.2.1[192.0.2.1]:25: Connection timed out)
+Dec  9 18:33:46 host postfix/qmgr[330428]: 435ACCAC96: from=<a@lab-mail.test>, size=1020, nrcpt=1 (queue active)
+Dec  9 18:34:17 host postfix/smtp[461450]: connect to 192.0.2.1[192.0.2.1]:25: Connection timed out
+Dec  9 18:34:17 host postfix/smtp[461450]: 435ACCAC96: to=<x@[192.0.2.1]>, relay=none, delay=98781, delays=98751/0.02/30/0, dsn=4.4.1, status=deferred (connect to 192.0.2.1[192.0.2.1]:25: Connection timed out)

@@ -1,0 +1,3 @@
+Status
+|- Number of jail:	14
+`- Jail list:	plesk-apache, plesk-apache-badbot, plesk-dovecot, plesk-mailconfig, plesk-modsecurity, plesk-one-week-ban, plesk-panel, plesk-permanent-ban, plesk-postfix, plesk-proftpd, plesk-roundcube, plesk-wordpress, recidive, ssh

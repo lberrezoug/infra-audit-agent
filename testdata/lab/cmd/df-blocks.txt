@@ -1,0 +1,8 @@
+Filesystem     1024-blocks    Used Available Capacity Mounted on
+tmpfs               813196    3348    809848       1% /run
+/dev/sda1         59848952 8277408  51555160      14% /
+tmpfs              4065960    1176   4064784       1% /dev/shm
+tmpfs                 5120      20      5100       1% /run/lock
+/dev/sda16          901520  119224    719168      15% /boot
+/dev/sda15          106832    6250    100582       6% /boot/efi
+tmpfs               813192      12    813180       1% /run/user/0

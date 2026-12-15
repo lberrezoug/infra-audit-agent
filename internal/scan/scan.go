@@ -1,0 +1,210 @@
+// Package scan looks for signs of a hacked website in the Plesk vhosts:
+// PHP web shells and PHP code hidden in images. Files are read in place and
+// only counters per site leave the package: never a path or file content.
+package scan
+
+import (
+	"context"
+	"errors"
+	"io"
+	"io/fs"
+	"path"
+	"regexp"
+	"sort"
+	"time"
+
+	"agent/internal/runner"
+	"agent/internal/safefs"
+)
+
+const vhosts = "var/www/vhosts"
+
+// Status of a scan.
+type Status string
+
+const (
+	StatusOK       Status = "ok"
+	StatusMissing  Status = "missing"
+	StatusTooLarge Status = "too_large"
+	StatusTimeout  Status = "timeout"
+)
+
+// Limits bound one scan.
+type Limits struct {
+	MaxFiles     int   // entries visited
+	MaxBytes     int64 // bytes read in total
+	MaxFileBytes int64 // of a larger file, only the first and last halves of this are read
+	RecentDays   int
+}
+
+// DefaultLimits: 300 000 entries, 1 GB read, 2 MB per file, "recent" is 30 days.
+var DefaultLimits = Limits{MaxFiles: 300000, MaxBytes: 1 << 30, MaxFileBytes: 2 << 20, RecentDays: 30}
+
+// Site holds the counters of one vhost directory.
+type Site struct {
+	Domain           string `json:"domain"`
+	PHPFiles         int    `json:"php_files"`
+	Suspicious       int    `json:"suspicious"`
+	SuspiciousRecent int    `json:"suspicious_recent_30d"`
+	ImagesWithPHP    int    `json:"images_with_php"`
+	SkippedLarge     int    `json:"skipped_large"` // read in part (head and tail)
+	Unreadable       int    `json:"unreadable"`    // files or directories that could not be read
+}
+
+// Result of a scan. Sites is nil unless Status is "ok".
+type Result struct {
+	Status       Status `json:"status"`
+	FilesScanned int    `json:"files_scanned"`
+	BytesRead    int64  `json:"bytes_read"`
+	Sites        []Site `json:"sites,omitempty"`
+}
+
+// Directories Plesk keeps under the vhosts root that are not customer sites.
+var notSites = map[string]bool{"system": true, "chroot": true, "default": true, "fs": true, ".skel": true, "fs-passwd": true}
+
+var (
+	phpExt = regexp.MustCompile(`(?i)\.(php[3-8]?|pht|phtml|phar)$`)
+	imgExt = regexp.MustCompile(`(?i)\.(jpe?g|png|gif|ico|webp|bmp|svg)$`)
+
+	// Signatures checked on the lab: none of them matches healthy WordPress
+	// or Laravel code, while each word alone (eval, base64_decode, gzinflate)
+	// is common in healthy code.
+	decodeEval = regexp.MustCompile(`(?i)\b(eval|assert)\s*\(\s*@?\s*(base64_decode|gzinflate|gzuncompress|gzdecode|str_rot13|strrev|hex2bin|convert_uudecode)\s*\(`)
+	inputExec  = regexp.MustCompile(`(?i)\b(eval|assert|system|exec|passthru|shell_exec|popen|proc_open|create_function)\s*\(\s*@?\s*(stripslashes\s*\(\s*)?\$_(GET|POST|REQUEST|COOKIE|SERVER)\b`)
+	// A long encoded literal and a decoding call on the same line.
+	blobLine = regexp.MustCompile(`(?im)^.*\b(eval|base64_decode|gzinflate|gzuncompress|str_rot13)\s*\(.*[A-Za-z0-9+/]{1000}.*$|^.*[A-Za-z0-9+/]{1000}.*\b(eval|base64_decode|gzinflate|gzuncompress|str_rot13)\s*\(.*$`)
+	longBlob = regexp.MustCompile(`[A-Za-z0-9+/]{1000}`)
+	phpOpen  = regexp.MustCompile(`<\?(php|=)`)
+)
+
+// IsPHP reports whether a file name has an extension that PHP may run
+// (.php, .php3 to .php8, .pht, .phtml, .phar).
+func IsPHP(name string) bool { return phpExt.MatchString(name) }
+
+// Suspicious reports whether PHP source looks like a web shell.
+func Suspicious(b []byte) bool {
+	return decodeEval.Match(b) || inputExec.Match(b) || (longBlob.Match(b) && blobLine.Match(b))
+}
+
+// Sites scans every vhost directory under /var/www/vhosts.
+func Sites(ctx context.Context, fsys fs.FS, now time.Time, l Limits) Result {
+	if !safefs.IsRealDir(fsys, vhosts) {
+		return Result{Status: StatusMissing}
+	}
+	entries, err := safefs.ReadDir(fsys, vhosts, l.MaxFiles)
+	if errors.Is(err, safefs.ErrLimit) {
+		return Result{Status: StatusTooLarge}
+	}
+	if err != nil {
+		return Result{Status: StatusMissing}
+	}
+	recent := now.AddDate(0, 0, -l.RecentDays)
+	res := Result{Status: StatusOK}
+	sites := map[string]*Site{}
+	visited := 0
+	for _, e := range entries {
+		if !e.IsDir() || notSites[e.Name()] { // a link is not a directory entry
+			continue
+		}
+		name := e.Name()
+		if !runner.DomainPattern.MatchString(name) {
+			name = "other"
+		}
+		s := sites[name]
+		if s == nil {
+			s = &Site{Domain: name}
+			sites[name] = s
+		}
+		status := Status("")
+		w, err := safefs.Walk(ctx, fsys, path.Join(vhosts, e.Name()), l.MaxFiles-visited, func(p string, d fs.DirEntry) error {
+			if !d.Type().IsRegular() {
+				return nil // a linked directory is never entered
+			}
+			isPHP, isImg := phpExt.MatchString(p), imgExt.MatchString(p)
+			if !isPHP && !isImg {
+				return nil
+			}
+			if isPHP {
+				s.PHPFiles++
+			}
+			b, info, partial, err := read(fsys, p, l.MaxFileBytes)
+			if err != nil {
+				s.Unreadable++ // a file that cannot be read, or that vanished
+				return nil
+			}
+			if partial {
+				s.SkippedLarge++
+			}
+			res.FilesScanned++
+			if res.BytesRead += int64(len(b)); res.BytesRead > l.MaxBytes {
+				status = StatusTooLarge
+				return fs.SkipAll
+			}
+			switch {
+			case isPHP && Suspicious(b):
+				s.Suspicious++
+				if info.ModTime().After(recent) {
+					s.SuspiciousRecent++
+				}
+			case isImg && phpOpen.Match(b):
+				s.ImagesWithPHP++
+			}
+			return nil
+		})
+		visited += w.Entries
+		s.Unreadable += w.Unreadable // directories that cannot be listed
+		switch {
+		case errors.Is(err, safefs.ErrLimit):
+			status = StatusTooLarge
+		case err != nil:
+			status = StatusTimeout
+		}
+		if status != "" {
+			return Result{Status: status, FilesScanned: res.FilesScanned, BytesRead: res.BytesRead}
+		}
+	}
+	for _, s := range sites {
+		res.Sites = append(res.Sites, *s)
+	}
+	sort.Slice(res.Sites, func(i, j int) bool { return res.Sites[i].Domain < res.Sites[j].Domain })
+	if res.Sites == nil {
+		res.Sites = []Site{}
+	}
+	return res
+}
+
+// read opens a file without following any link. A file larger than limit
+// is read in part: its first and last limit/2 bytes, where web shells are
+// usually added; partial is then true.
+func read(fsys fs.FS, name string, limit int64) (b []byte, info fs.FileInfo, partial bool, err error) {
+	f, err := safefs.Open(fsys, name)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	defer f.Close()
+	info, err = f.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		return nil, nil, false, safefs.ErrUnsafe
+	}
+	if info.Size() <= limit {
+		b, err = io.ReadAll(io.LimitReader(f, limit))
+		return b, info, false, err
+	}
+	half := limit / 2
+	head := make([]byte, half)
+	if _, err = io.ReadFull(f, head); err != nil {
+		return nil, nil, false, err
+	}
+	s, ok := f.(io.Seeker)
+	if !ok {
+		return nil, nil, false, safefs.ErrUnsafe
+	}
+	if _, err = s.Seek(-half, io.SeekEnd); err != nil {
+		return nil, nil, false, err
+	}
+	tail, err := io.ReadAll(io.LimitReader(f, half))
+	if err != nil {
+		return nil, nil, false, err
+	}
+	return append(append(head, '\n'), tail...), info, true, nil
+}

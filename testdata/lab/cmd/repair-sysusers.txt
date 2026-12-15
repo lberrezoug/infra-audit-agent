@@ -1,0 +1,9 @@
+
+Checking and restoring users for the domain lab-php.test ............ [OK]
+
+Checking and restoring users for the domain lab-wp.test ............. [OK]
+
+Checking and restoring users for the domain lab-mail.test ........... [OK]
+
+Error messages: 0; Warnings: 0; Errors resolved: 0
+

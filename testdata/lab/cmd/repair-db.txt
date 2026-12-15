@@ -1,0 +1,9 @@
+
+Checking the Plesk database using the native database server tools .. [OK]
+
+Checking the structure of the Plesk database ........................ [OK]
+
+Checking the consistency of the Plesk database ...................... [OK]
+
+Error messages: 0; Warnings: 0; Errors resolved: 0
+

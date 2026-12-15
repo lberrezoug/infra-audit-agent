@@ -1,0 +1,9 @@
+Name:	php-fpm
+Umask:	0022
+PPid:	349330
+Uid:	10001	10001	10001	10001
+State:	S (sleeping)
+VmRSS:	50376 kB
+RssAnon:	14024 kB
+RssFile:	17024 kB
+RssShmem:	19328 kB

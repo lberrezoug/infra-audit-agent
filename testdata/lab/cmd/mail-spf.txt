@@ -1,0 +1,5 @@
+SPF spam protection: on
+SPF checking mode: Reject mail when SPF resolves to "fail" (deny)
+SPF local rules: 
+SPF guess: 
+SPF explanation text: 

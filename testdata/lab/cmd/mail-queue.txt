@@ -1,0 +1,1 @@
+{"queue_name": "deferred", "queue_id": "435ACCAC96", "arrival_time": 1796742476, "message_size": 1020, "forced_expire": false, "sender": "a@lab-mail.test", "recipients": [{"address": "x@[192.0.2.1]", "delay_reason": "connect to 192.0.2.1[192.0.2.1]:25: Connection timed out"}]}

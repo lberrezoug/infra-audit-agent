@@ -1,0 +1,14 @@
+aria_pagecache_buffer_size	134217728
+binlog_cache_size	32768
+innodb_buffer_pool_size	134217728
+innodb_flush_log_at_trx_commit	1
+innodb_log_buffer_size	16777216
+join_buffer_size	262144
+key_buffer_size	134217728
+max_connections	151
+query_cache_size	1048576
+read_buffer_size	131072
+read_rnd_buffer_size	262144
+slow_query_log	OFF
+sort_buffer_size	2097152
+thread_stack	299008

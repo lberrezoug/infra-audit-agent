@@ -1,0 +1,2 @@
+Domain             Version  Mode        Package manager  Application root    Startup file
+node.lab-php.test  26.14.0  production  npm              /node.lab-php.test  app.js

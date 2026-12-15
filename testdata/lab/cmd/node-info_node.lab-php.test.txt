@@ -1,0 +1,17 @@
+Domain:            node.lab-php.test
+Node.js:           enabled
+Version:           26.14.0
+Mode:              production
+URL:               http://node.lab-php.test
+Application root:  /node.lab-php.test
+Document root:     /node.lab-php.test
+Startup file:      app.js
+Package manager:   npm (detected)
+Versions:          27.0.0-alpha.0.2.0, 26.14.0
+Package managers:  npm, yarn, pnpm
+Redeploy steps:    install, build, start
+Allowed actions:   enable, disable, changeVersion, changePackageManager, changeDocumentRoot, changeApplicationMode, changeApplicationPath, changeStartupFile, changeStartCommand, changeEnvironment, installDependencies, runScript, runCommand
+Environment variables:
+  (none)
+Secrets:
+  (none)

@@ -1,0 +1,21 @@
+Spam filter configuration for *@*.
+
+Status                               true              
+Apply individual settings to spam    true              
+filtering                                              
+The score that a message must        7.00              
+receive to qualify as spam                             
+Add the following text to the        true              
+beginning of subject of each                           
+message recognized as spam                             
+Modify spam mail subject text        *****SPAM*****    
+
+Black list
+================================
+Server-wide black list:
+
+White list
+================================
+Server-wide white list:
+
+SUCCESS: Gathering server wide information complete.

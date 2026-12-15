@@ -1,0 +1,7 @@
+
+Checking Linux system files ......................................... [OK]
+
+Checking virtual hosts' file system ................................. [OK]
+
+Error messages: 0; Warnings: 0; Errors resolved: 0
+

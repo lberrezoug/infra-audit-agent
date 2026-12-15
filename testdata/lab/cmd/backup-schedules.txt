@@ -1,0 +1,2 @@
+  active  period  schedule             last_run  storage  incremental  full_backup  retention
+    true   daily     00:00  2026-12-09 00:14:06   server         true       weekly          4

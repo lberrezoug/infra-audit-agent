@@ -1,0 +1,4 @@
+Status                         active
+IP address ban period          600 seconds
+Time interval for detection of subsequent attacks 600 seconds
+The maximum number of failed login attempts 5

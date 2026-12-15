@@ -1,0 +1,204 @@
+package scan
+
+import (
+	"context"
+	"encoding/json"
+	"io/fs"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+)
+
+var now = time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+
+func file(s string, age time.Duration) *fstest.MapFile {
+	return &fstest.MapFile{Data: []byte(s), ModTime: now.Add(-age)}
+}
+
+const day = 24 * time.Hour
+
+// Healthy code seen on the lab: the words alone must not raise an alert.
+const (
+	wpPclzip   = "<?php\n$v = gzinflate($data);\n$x = base64_decode($header);\n"
+	laravelEnv = "<?php\nreturn eval($code);\n$r = base64_decode($payload);\n"
+	shellEval  = "<?php @eval(base64_decode('ZWNobyAndGVzdCc7')); ?>"
+	shellPost  = "<?php system($_POST['c']); ?>"
+	shellAt    = "<?php @assert( @str_rot13($_COOKIE['x'])); ?>"
+)
+
+func labSites() fstest.MapFS {
+	blob := strings.Repeat("QUJD", 400)
+	return fstest.MapFS{
+		"var/www/vhosts/wp.test/httpdocs/wp-admin/includes/class-pclzip.php":                 file(wpPclzip, 400*day),
+		"var/www/vhosts/wp.test/httpdocs/wp-includes/js/tinymce/plugins/x.php":               file(laravelEnv, 2*day),
+		"var/www/vhosts/wp.test/httpdocs/wp-content/uploads/2026/logo.png":                   file("\x89PNG....", day),
+		"var/www/vhosts/php.test/httpdocs/index.php":                                         file("<?php echo 1;", day),
+		"var/www/vhosts/php.test/httpdocs/cache/wp-tmp.php":                                  file(shellEval, 3*day),
+		"var/www/vhosts/php.test/httpdocs/old.PHtml":                                         file(shellPost, 90*day),
+		"var/www/vhosts/php.test/httpdocs/favicon_a1b2.ico":                                  file("\x00\x00<?php echo 'x'; ?>", day),
+		"var/www/vhosts/php.test/httpdocs/blob.php":                                          file("<?php $a='"+blob+"'; eval(base64_decode($a));", day),
+		"var/www/vhosts/php.test/httpdocs/data.php":                                          file("<?php $a='"+blob+"';", day),
+		"var/www/vhosts/php.test/laravel.php.test/vendor/psy/psysh/src/ExecutionClosure.php": file(laravelEnv, day),
+		"var/www/vhosts/system/php.test/conf/x.php":                                          file(shellEval, day),
+		"var/www/vhosts/default/htdocs/index.php":                                            file(shellEval, day),
+		"var/www/vhosts/chroot/bin/x.php":                                                    file(shellEval, day),
+		"var/www/vhosts/Bad_Name/httpdocs/a.php":                                             file(shellAt, day),
+		"var/www/vhosts/php.test/httpdocs/README.txt":                                        file(shellEval, day),
+	}
+}
+
+func site(r Result, name string) Site {
+	for _, s := range r.Sites {
+		if s.Domain == name {
+			return s
+		}
+	}
+	return Site{}
+}
+
+func TestSitesFindsShellsAndIgnoresHealthyCode(t *testing.T) {
+	r := Sites(context.Background(), labSites(), now, DefaultLimits)
+	if r.Status != StatusOK {
+		t.Fatalf("status = %s", r.Status)
+	}
+	wp := site(r, "wp.test")
+	if wp.PHPFiles != 2 || wp.Suspicious != 0 || wp.ImagesWithPHP != 0 {
+		t.Errorf("healthy WordPress flagged: %+v", wp)
+	}
+	php := site(r, "php.test")
+	// cache/wp-tmp.php, old.PHtml, blob.php; not data.php, index.php, psysh.
+	if php.PHPFiles != 6 || php.Suspicious != 3 || php.SuspiciousRecent != 2 || php.ImagesWithPHP != 1 {
+		t.Errorf("php.test = %+v", php)
+	}
+	if o := site(r, "other"); o.Suspicious != 1 {
+		t.Errorf("a directory that is not a domain name goes to other: %+v", r.Sites)
+	}
+	for _, s := range r.Sites {
+		if s.Domain == "system" || s.Domain == "default" || s.Domain == "chroot" {
+			t.Errorf("Plesk directory %s scanned", s.Domain)
+		}
+	}
+	if r.FilesScanned != 11 { // PHP files and images only
+		t.Errorf("files scanned = %d", r.FilesScanned)
+	}
+}
+
+func TestSitesNeverFollowLinks(t *testing.T) {
+	m := fstest.MapFS{
+		"var/www/vhosts/a.test":                 &fstest.MapFile{Data: []byte("/etc"), Mode: fs.ModeSymlink},
+		"var/www/vhosts/b.test/httpdocs/x.php":  &fstest.MapFile{Data: []byte("/root/shell.php"), Mode: fs.ModeSymlink},
+		"var/www/vhosts/b.test/httpdocs/up":     &fstest.MapFile{Data: []byte("/"), Mode: fs.ModeSymlink},
+		"var/www/vhosts/b.test/httpdocs/ok.php": file("<?php echo 1;", day),
+		"root/shell.php":                        file(shellEval, day),
+	}
+	r := Sites(context.Background(), m, now, DefaultLimits)
+	if r.Status != StatusOK || site(r, "a.test").PHPFiles != 0 || site(r, "b.test").PHPFiles != 1 || site(r, "b.test").Suspicious != 0 {
+		t.Errorf("links followed: %+v", r)
+	}
+}
+
+func TestSitesStopsAtBounds(t *testing.T) {
+	m := labSites()
+	l := DefaultLimits
+	l.MaxFiles = 3
+	if r := Sites(context.Background(), m, now, l); r.Status != StatusTooLarge || r.Sites != nil {
+		t.Errorf("file bound: %+v", r)
+	}
+	l = DefaultLimits
+	l.MaxBytes = 50
+	if r := Sites(context.Background(), m, now, l); r.Status != StatusTooLarge || r.Sites != nil {
+		t.Errorf("byte bound: %+v", r)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if r := Sites(ctx, m, now, DefaultLimits); r.Status != StatusTimeout || r.Sites != nil {
+		t.Errorf("deadline: %+v", r)
+	}
+}
+
+func TestSitesWithoutVhosts(t *testing.T) {
+	if r := Sites(context.Background(), fstest.MapFS{}, now, DefaultLimits); r.Status != StatusMissing {
+		t.Errorf("status = %s", r.Status)
+	}
+}
+
+func TestSitesOutputHasNoPath(t *testing.T) {
+	b, _ := json.Marshal(Sites(context.Background(), labSites(), now, DefaultLimits))
+	for _, bad := range []string{"httpdocs", ".php", "wp-tmp", "favicon"} {
+		if strings.Contains(string(b), bad) {
+			t.Errorf("output contains %q: %s", bad, b)
+		}
+	}
+}
+
+// failFS fails to open the files and to list the directories it names.
+type failFS struct {
+	fstest.MapFS
+	bad map[string]bool
+}
+
+func (f failFS) Open(name string) (fs.File, error) {
+	if f.bad[name] {
+		return nil, fs.ErrPermission
+	}
+	return f.MapFS.Open(name)
+}
+
+func (f failFS) ReadDir(name string) ([]fs.DirEntry, error) {
+	if f.bad[name] {
+		return nil, fs.ErrPermission
+	}
+	return f.MapFS.ReadDir(name)
+}
+
+func TestSitesCountsWhatCouldNotBeRead(t *testing.T) {
+	m := fstest.MapFS{
+		"var/www/vhosts/a.test/httpdocs/ok.php":     file("<?php echo 1;", day),
+		"var/www/vhosts/a.test/httpdocs/locked.php": file(shellEval, day),
+		"var/www/vhosts/a.test/private/x/shell.php": file(shellEval, day),
+	}
+	f := failFS{m, map[string]bool{"var/www/vhosts/a.test/httpdocs/locked.php": true, "var/www/vhosts/a.test/private": true}}
+	r := Sites(context.Background(), f, now, DefaultLimits)
+	if s := site(r, "a.test"); r.Status != StatusOK || s.Unreadable != 2 || s.Suspicious != 0 {
+		t.Errorf("unreadable not counted: %+v", r)
+	}
+}
+
+func TestSitesReadsHeadAndTailOfLargeFiles(t *testing.T) {
+	pad := strings.Repeat("// padding\n", 400)
+	m := fstest.MapFS{
+		"var/www/vhosts/a.test/httpdocs/tail.php": file("<?php\n"+pad+shellEval, day),
+		"var/www/vhosts/a.test/httpdocs/head.php": file(shellPost+pad, day),
+		"var/www/vhosts/a.test/httpdocs/mid.php":  file("<?php\n"+pad+shellEval+pad, day),
+	}
+	l := DefaultLimits
+	l.MaxFileBytes = 2000
+	r := Sites(context.Background(), m, now, l)
+	// The middle of a large file is not read: a known gap.
+	if s := site(r, "a.test"); s.Suspicious != 2 || s.SkippedLarge != 3 || r.BytesRead > 3*2001 { // plus one joining newline per file
+		t.Errorf("large files: %+v", r)
+	}
+}
+
+func TestLongLiteralWithAnUnrelatedAssertIsHealthy(t *testing.T) {
+	font := "<?php\n$font = '" + strings.Repeat("QUJD", 400) + "';\nassert($size > 0);\n$x = base64_decode($y);\n"
+	if Suspicious([]byte(font)) {
+		t.Error("a font table with an assert elsewhere is flagged")
+	}
+	shell := "<?php $a = base64_decode('" + strings.Repeat("QUJD", 400) + "'); eval($a);"
+	if !Suspicious([]byte(shell)) {
+		t.Error("a decoded blob on one line is not flagged")
+	}
+}
+
+func TestIsPHP(t *testing.T) {
+	for name, want := range map[string]bool{
+		"a.php": true, "a.PHP": true, "a.php3": true, "a.php5": true, "a.php8": true, "a.pht": true,
+		"a.phtml": true, "a.phar": true, "a.php9": false, "a.phps": false, "a.html": false, "php": false,
+	} {
+		if got := IsPHP(name); got != want {
+			t.Errorf("IsPHP(%q) = %v, want %v", name, got, want)
+		}
+	}
+}

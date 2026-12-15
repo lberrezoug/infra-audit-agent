@@ -1,0 +1,151 @@
+package collectors
+
+import (
+	"context"
+	"encoding/json"
+	"io/fs"
+	"net/url"
+	"path"
+	"strconv"
+	"strings"
+
+	"agent/internal/collect"
+	"agent/internal/safefs"
+	"agent/internal/scan"
+)
+
+// WordPress reports every WP Toolkit instance: version, security measures,
+// risk score and PHP files hidden in uploads.
+type WordPress struct{}
+
+func (WordPress) Name() string               { return "wordpress" }
+func (WordPress) Applies(e collect.Env) bool { return e.HasPlesk }
+
+type wptInstance struct {
+	ID         int    `json:"id"`
+	Version    string `json:"version"`
+	OutdatedWp bool   `json:"outdatedWp"`
+	Infected   bool   `json:"infected"`
+	Broken     bool   `json:"broken"`
+	Alive      bool   `json:"alive"`
+	SiteURL    string `json:"siteUrl"`
+	FullPath   string `json:"fullPath"`
+}
+
+func (WordPress) Collect(ctx context.Context, d collect.Deps) (map[string]any, error) {
+	f := map[string]any{}
+	out, err := run(ctx, d, "wpt-list")
+	if err != nil {
+		return f, err
+	}
+	var list []wptInstance
+	if err := json.Unmarshal(out, &list); err != nil {
+		return f, err
+	}
+	props := map[int]map[string]string{}
+	if out, err := run(ctx, d, "wpt-props"); err == nil {
+		var rows []struct {
+			InstanceID int    `json:"instanceId"`
+			Name       string `json:"name"`
+			Value      string `json:"value"`
+		}
+		if json.Unmarshal(out, &rows) == nil {
+			for _, r := range rows {
+				if props[r.InstanceID] == nil {
+					props[r.InstanceID] = map[string]string{}
+				}
+				props[r.InstanceID][r.Name] = r.Value
+			}
+		}
+	}
+	var insts []any
+	for _, in := range list {
+		w := map[string]any{"outdated": in.OutdatedWp, "infected": in.Infected, "broken": in.Broken, "alive": in.Alive}
+		// The version, address and path come from files the site owner controls.
+		if v := siteVersion(in.Version); v != "" {
+			w["version"] = v
+		}
+		if u, err := url.Parse(in.SiteURL); err == nil {
+			w["domain"] = siteText("domain", u.Hostname())
+			if p := strings.Trim(u.Path, "/"); p != "" {
+				w["path"] = siteText("path", p)
+			}
+		}
+		addProps(w, props[in.ID])
+		if in.FullPath != "" {
+			n, unreadable, ok := phpInUploads(ctx, d.FS, in.FullPath)
+			addUploads(w, n, unreadable, ok)
+		}
+		insts = append(insts, w)
+	}
+	f["instances"] = insts
+	return f, nil
+}
+
+func addProps(w map[string]any, p map[string]string) {
+	if p == nil {
+		return
+	}
+	if s := p["securityCheckersStatus"]; s != "" {
+		var m map[string]string
+		if json.Unmarshal([]byte(s), &m) == nil {
+			measures := map[string]any{}
+			counts := map[string]int{}
+			for k, v := range m {
+				measures[k] = v
+				counts[v]++
+			}
+			w["security_measures"] = measures
+			w["measures_resolved"], w["measures_unresolved"], w["measures_inapplicable"] = counts["resolved"], counts["unresolved"], counts["inapplicable"]
+		}
+	}
+	if s := p["securityRiskCache"]; s != "" {
+		var r struct {
+			Status struct {
+				Normalized float64 `json:"normalized"`
+			} `json:"installationSecurityRiskStatus"`
+		}
+		if json.Unmarshal([]byte(s), &r) == nil {
+			w["risk_score"] = r.Status.Normalized
+		}
+	}
+	for key, prop := range map[string]string{"vulnerabilities_active": "statisticsVulnerabilitiesCountFoundActive", "plugins_with_updates": "amountOfPluginsWithUpdates", "themes_with_updates": "amountOfThemesWithUpdates"} {
+		if v, err := strconv.Atoi(p[prop]); err == nil {
+			w[key] = v
+		}
+	}
+}
+
+// maxWalk bounds the number of entries visited in one uploads directory.
+const maxWalk = 200000
+
+// phpInUploads counts PHP files under wp-content/uploads, where none should
+// be. It refuses a linked directory and gives up (ok false) on a very large
+// tree or when the audit runs out of time; unreadable counts the
+// directories that could not be listed.
+func phpInUploads(ctx context.Context, fsys fs.FS, root string) (n, unreadable int, ok bool) {
+	dir := strings.TrimPrefix(path.Join(root, "wp-content/uploads"), "/")
+	if !safefs.IsRealDir(fsys, dir) {
+		return 0, 0, false
+	}
+	w, err := safefs.Walk(ctx, fsys, dir, maxWalk, func(p string, e fs.DirEntry) error {
+		if e.Type().IsRegular() && scan.IsPHP(p) {
+			n++
+		}
+		return nil
+	})
+	return n, w.Unreadable, err == nil
+}
+
+// addUploads reports the PHP files in uploads only when every directory was
+// read: a partial count of zero would read as clean.
+func addUploads(w map[string]any, n, unreadable int, ok bool) {
+	if !ok {
+		return
+	}
+	if unreadable > 0 {
+		w["uploads_unreadable"] = unreadable
+		return
+	}
+	w["php_in_uploads"] = n
+}

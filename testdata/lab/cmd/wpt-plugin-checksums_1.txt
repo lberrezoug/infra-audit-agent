@@ -1,0 +1,2 @@
+Success: Verified 2 of 2 plugins.
+

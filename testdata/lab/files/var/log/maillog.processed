@@ -1,0 +1,1056 @@
+2026-12-07T21:10:11.063014+00:00 plesk postfix/postfix-script[41840]: starting the Postfix mail system
+2026-12-07T21:10:11.070662+00:00 plesk postfix/master[41842]: daemon started -- version 3.8.6, configuration /etc/postfix
+Dec  7 21:11:38 host postfix/postfix-script[47352]: stopping the Postfix mail system
+Dec  7 21:11:38 host postfix/master[41842]: terminating on signal 15
+Dec  7 21:11:39 host postfix/postfix-script[47628]: starting the Postfix mail system
+Dec  7 21:11:39 host postfix/master[47630]: daemon started -- version 3.8.6, configuration /etc/postfix
+Dec  7 21:12:09 host dovecot: master: Dovecot v2.4.5 (0cbb641e3e) starting up for imap, pop3, sieve (core dumps disabled)
+Dec  7 21:14:25 host postfix/postfix-script[61546]: stopping the Postfix mail system
+Dec  7 21:14:25 host postfix/master[47630]: terminating on signal 15
+Dec  7 21:14:25 host postfix/postfix-script[61824]: starting the Postfix mail system
+Dec  7 21:14:25 host postfix/master[61826]: daemon started -- version 3.8.6, configuration /etc/postfix
+Dec  7 21:14:25 host dovecot: master: Warning: Killed with signal 15 (by pid=61871 uid=0 code=kill)
+Dec  7 21:14:26 host dovecot: master: Dovecot v2.4.5 (0cbb641e3e) starting up for imap, pop3, sieve (core dumps disabled)
+Dec  7 21:14:49 host dovecot: master: Warning: SIGHUP received - reloading configuration
+Dec  7 21:14:51 host postfix/postfix-script[62570]: refreshing the Postfix mail system
+Dec  7 21:14:51 host postfix/master[61826]: reload -- version 3.8.6, configuration /etc/postfix
+Dec  7 21:14:52 host dovecot: master: Warning: SIGHUP received - reloading configuration
+Dec  7 21:14:53 host postfix/postfix-script[62964]: refreshing the Postfix mail system
+Dec  7 21:14:53 host postfix/master[61826]: reload -- version 3.8.6, configuration /etc/postfix
+Dec  7 21:15:41 host postfix/postfix-script[70615]: stopping the Postfix mail system
+Dec  7 21:15:41 host postfix/master[61826]: terminating on signal 15
+Dec  7 21:15:42 host postfix/postfix-script[70892]: starting the Postfix mail system
+Dec  7 21:15:42 host postfix/master[70894]: daemon started -- version 3.8.6, configuration /etc/postfix
+Dec  7 21:15:44 host postfix/postfix-script[70979]: refreshing the Postfix mail system
+Dec  7 21:15:44 host postfix/master[70894]: reload -- version 3.8.6, configuration /etc/postfix
+Dec  7 21:15:48 host dovecot: master: Warning: SIGHUP received - reloading configuration
+Dec  7 21:15:48 host postfix/postfix-script[71077]: refreshing the Postfix mail system
+Dec  7 21:15:48 host postfix/master[70894]: reload -- version 3.8.6, configuration /etc/postfix
+Dec  7 21:15:54 host dovecot: master: Warning: SIGHUP received - reloading configuration
+Dec  7 21:15:57 host dovecot: master: Warning: SIGHUP received - reloading configuration
+Dec  7 21:16:04 host postfix/postfix-script[71708]: stopping the Postfix mail system
+Dec  7 21:16:04 host postfix/master[70894]: terminating on signal 15
+Dec  7 21:16:05 host postfix/postfix-script[71985]: starting the Postfix mail system
+Dec  7 21:16:05 host postfix/master[71987]: daemon started -- version 3.8.6, configuration /etc/postfix
+Dec  7 21:16:05 host postfix/postfix-script[72168]: stopping the Postfix mail system
+Dec  7 21:16:05 host postfix/master[71987]: terminating on signal 15
+Dec  7 21:16:06 host postfix/postfix-script[72444]: starting the Postfix mail system
+Dec  7 21:16:06 host postfix/master[72446]: daemon started -- version 3.8.6, configuration /etc/postfix
+Dec  7 21:16:06 host dovecot: master: Warning: Killed with signal 15 (by pid=72491 uid=0 code=kill)
+Dec  7 21:16:06 host dovecot: master: Dovecot v2.4.5 (0cbb641e3e) starting up for imap, pop3, sieve (core dumps disabled)
+Dec  7 21:16:19 host postfix/postfix-script[75444]: stopping the Postfix mail system
+Dec  7 21:16:19 host postfix/master[72446]: terminating on signal 15
+Dec  7 21:16:20 host postfix/postfix-script[75936]: starting the Postfix mail system
+Dec  7 21:16:20 host postfix/master[75941]: daemon started -- version 3.8.6, configuration /etc/postfix
+Dec  7 21:20:15 host dovecot: master: Warning: SIGHUP received - reloading configuration
+Dec  7 21:20:17 host postfix/postfix-script[93355]: refreshing the Postfix mail system
+Dec  7 21:20:17 host postfix/master[75941]: reload -- version 3.8.6, configuration /etc/postfix
+Dec  7 21:24:03 host dovecot: master: Warning: SIGHUP received - reloading configuration
+Dec  7 21:24:39 host postfix/postfix-script[128785]: refreshing the Postfix mail system
+Dec  7 21:24:39 host postfix/master[75941]: reload -- version 3.8.6, configuration /etc/postfix
+Dec  7 21:24:39 host dovecot: master: Warning: SIGHUP received - reloading configuration
+Dec  7 21:24:40 host dovecot: master: Warning: SIGHUP received - reloading configuration
+Dec  7 21:24:42 host postfix/postfix-script[128998]: refreshing the Postfix mail system
+Dec  7 21:24:42 host postfix/master[75941]: reload -- version 3.8.6, configuration /etc/postfix
+Dec  8 15:07:04 host postfix/postfix-script[222324]: refreshing the Postfix mail system
+Dec  8 15:07:04 host postfix/master[75941]: reload -- version 3.8.6, configuration /etc/postfix
+Dec  8 15:07:04 host postfix/postfix-script[222511]: refreshing the Postfix mail system
+Dec  8 15:07:04 host postfix/master[75941]: reload -- version 3.8.6, configuration /etc/postfix
+Dec  8 15:07:16 host postfix/postfix-script[224341]: refreshing the Postfix mail system
+Dec  8 15:07:16 host postfix/master[75941]: reload -- version 3.8.6, configuration /etc/postfix
+Dec  8 15:07:17 host postfix/postfix-script[224407]: refreshing the Postfix mail system
+Dec  8 15:07:17 host postfix/master[75941]: reload -- version 3.8.6, configuration /etc/postfix
+Dec  8 15:07:28 host postfix/postfix-script[225574]: refreshing the Postfix mail system
+Dec  8 15:07:28 host postfix/master[75941]: reload -- version 3.8.6, configuration /etc/postfix
+Dec  8 15:07:28 host postfix/postfix-script[225652]: refreshing the Postfix mail system
+Dec  8 15:07:28 host postfix/master[75941]: reload -- version 3.8.6, configuration /etc/postfix
+Dec  8 15:07:55 host plesk-sendmail[227066]: S227066: from=<a@lab-mail.test> to=<x@[192.0.2.1]>
+Dec  8 15:07:55 host plesk-sendmail[227066]: S227066: uid=0 username=root ppid=226949
+Dec  8 15:07:55 host plesk-sendmail[227066]: S227066: cwd=/root
+Dec  8 15:07:55 host plesk-sendmail[227066]: S227066: cmdline=bash -s 
+Dec  8 15:07:55 host plesk-sendmail[227067]: S227066: add-from: stderr: PASS
+Dec  8 15:07:56 host plesk-sendmail[227067]: S227066: py-limit-out: stderr: INFO:__main__:Setting 'X-PPP-Vhost' header to 'host.example.test'
+Dec  8 15:07:56 host plesk-sendmail[227067]: S227066: py-limit-out: stderr: PASS
+Dec  8 15:07:56 host plesk-sendmail[227067]: S227066: check-quota: stderr: SKIP
+Dec  8 15:07:56 host dk_sign[227073]: S227066: Sendmail (PPP_INSIDE_SENDMAIL=1) -> signing
+Dec  8 15:07:56 host plesk-sendmail[227072]: S227066: dk_sign: stderr: PASS
+Dec  8 15:07:56 host postfix/pickup[225657]: 435ACCAC96: uid=0 from=<a@lab-mail.test>
+Dec  8 15:07:56 host postfix/cleanup[227077]: 435ACCAC96: message-id=<user@example.invalid>
+Dec  8 15:07:56 host postfix/qmgr[225658]: 435ACCAC96: from=<a@lab-mail.test>, size=1020, nrcpt=1 (queue active)
+Dec  8 15:08:26 host postfix/smtp[227082]: connect to 192.0.2.1[192.0.2.1]:25: Connection timed out
+Dec  8 15:08:26 host postfix/smtp[227082]: 435ACCAC96: to=<x@[192.0.2.1]>, relay=none, delay=30, delays=0.04/0.03/30/0, dsn=4.4.1, status=deferred (connect to 192.0.2.1[192.0.2.1]:25: Connection timed out)
+Dec  8 15:09:07 host plesk-sendmail[227431]: S227431: from=<wordpress@lab-wp.test> to=<test@example.invalid>
+Dec  8 15:09:07 host plesk-sendmail[227431]: S227431: uid=10001 username=labwp ppid=227430
+Dec  8 15:09:07 host plesk-sendmail[227431]: S227431: cwd=/var/www/vhosts/lab-wp.test/.wp-toolkit/1
+Dec  8 15:09:07 host plesk-sendmail[227431]: S227431: cmdline=sh -c -- /usr/sbin/sendmail -t -i 
+Dec  8 15:09:07 host plesk-sendmail[227432]: S227431: add-from: stderr: SKIP
+Dec  8 15:09:08 host plesk-sendmail[227432]: S227431: py-limit-out: stderr: INFO:__main__:Setting 'X-PPP-Vhost' header to 'lab-wp.test'
+Dec  8 15:09:08 host plesk-sendmail[227432]: S227431: py-limit-out: stderr: PASS
+Dec  8 15:09:08 host plesk-sendmail[227432]: S227431: check-quota: stderr: SKIP
+Dec  8 15:09:08 host dk_sign[227438]: S227431: Sendmail (PPP_INSIDE_SENDMAIL=1) -> signing
+Dec  8 15:09:08 host plesk-sendmail[227437]: S227431: dk_sign: stderr: PASS
+Dec  8 15:09:08 host postfix/pickup[225657]: 4C0E1CACA0: uid=10001 from=<wordpress@lab-wp.test>
+Dec  8 15:09:08 host postfix/cleanup[227077]: 4C0E1CACA0: message-id=<E4VZvGMA5dy30ZlZ6uNOshYk3mB1Fsh1N14lvzJQ@lab-wp.test>
+Dec  8 15:09:08 host postfix/qmgr[225658]: 4C0E1CACA0: from=<wordpress@lab-wp.test>, size=1520, nrcpt=1 (queue active)
+Dec  8 15:09:08 host postfix/smtp[227082]: 4C0E1CACA0: to=<test@example.invalid>, relay=none, delay=0.05, delays=0.05/0/0/0, dsn=5.4.4, status=bounced (Host or domain name not found. Name service error for name=example.invalid type=A: Host not found)
+Dec  8 15:09:08 host postfix/cleanup[227077]: 591CBCACA1: message-id=<user@example.invalid>
+Dec  8 15:09:08 host postfix/bounce[227442]: 4C0E1CACA0: sender non-delivery notification: 591CBCACA1
+Dec  8 15:09:08 host postfix/qmgr[225658]: 591CBCACA1: from=<>, size=3721, nrcpt=1 (queue active)
+Dec  8 15:09:08 host postfix/qmgr[225658]: 4C0E1CACA0: removed
+Dec  8 15:09:08 host postfix-local[227448]: 591CBCACA1: from=<MAILER-DAEMON>, to=<wordpress@lab-wp.test>, dirname=/var/qmail/mailnames
+Dec  8 15:09:08 host dk_check[227452]: 591CBCACA1: DKIM Feed: No signature
+Dec  8 15:09:08 host postfix-local[227448]: 591CBCACA1: dk_check: stderr: PASS
+Dec  8 15:09:08 host dmarc[227454]: 591CBCACA1: SPF record was not found in Authentication-Results
+Dec  8 15:09:08 host postfix-local[227448]: 591CBCACA1: dmarc: stderr: PASS
+Dec  8 15:09:09 host postfix-local[227448]: 591CBCACA1: arc-sign: stderr: PASS
+Dec  8 15:09:09 host postfix-local[227448]: cannot chdir to mailname dir wordpress: No such file or directory
+Dec  8 15:09:09 host postfix-local[227448]: 591CBCACA1: Unknown user: wordpress@lab-wp.test
+Dec  8 15:09:09 host postfix/pipe[227445]: 591CBCACA1: to=<wordpress@lab-wp.test>, relay=plesk_virtual, delay=0.7, delays=0.01/0.01/0/0.69, dsn=2.0.0, status=sent (delivered via plesk_virtual service)
+Dec  8 15:09:09 host postfix/qmgr[225658]: 591CBCACA1: removed
+Dec  8 15:09:36 host postfix/trivial-rewrite[227079]: table hash:/var/spool/postfix/plesk/vmailbox(0,lock|utf8_request) has changed -- restarting
+Dec  8 15:17:28 host postfix/qmgr[225658]: 435ACCAC96: from=<a@lab-mail.test>, size=1020, nrcpt=1 (queue active)
+Dec  8 15:17:58 host postfix/smtp[255095]: connect to 192.0.2.1[192.0.2.1]:25: Connection timed out
+Dec  8 15:17:58 host postfix/smtp[255095]: 435ACCAC96: to=<x@[192.0.2.1]>, relay=none, delay=602, delays=572/0.03/30/0, dsn=4.4.1, status=deferred (connect to 192.0.2.1[192.0.2.1]:25: Connection timed out)
+Dec  8 15:32:28 host postfix/qmgr[225658]: 435ACCAC96: from=<a@lab-mail.test>, size=1020, nrcpt=1 (queue active)
+Dec  8 15:32:58 host postfix/smtp[260215]: connect to 192.0.2.1[192.0.2.1]:25: Connection timed out
+Dec  8 15:32:58 host postfix/smtp[260215]: 435ACCAC96: to=<x@[192.0.2.1]>, relay=none, delay=1503, delays=1472/0.03/30/0, dsn=4.4.1, status=deferred (connect to 192.0.2.1[192.0.2.1]:25: Connection timed out)
+Dec  8 15:51:45 host postfix/smtpd[267122]: connect from host.example.test[192.0.2.10]
+Dec  8 15:51:45 host postfix/smtpd[267122]: 4FE5ECACA9: client=host.example.test[192.0.2.10]
+Dec  8 15:51:45 host psa-pc-remote[128734]: 4FE5ECACA9: from=<user@example.invalid> to=<b@lab-mail.test>
+Dec  8 15:51:45 host postfix/cleanup[267128]: 4FE5ECACA9: message-id=<user@example.invalid>
+Dec  8 15:51:45 host psa-pc-remote[128734]: 4FE5ECACA9: py-limit-out: stderr: INFO:__main__:No SMTP AUTH and not running in sendmail context (incoming or unrestricted outgoing mail). SKIP message.
+Dec  8 15:51:45 host psa-pc-remote[128734]: 4FE5ECACA9: py-limit-out: stderr: SKIP
+Dec  8 15:51:45 host spf[267132]: 4FE5ECACA9: Failed to query MAIL-FROM: Error code: (2) Could not find a valid SPF record
+Dec  8 15:51:45 host spf[267132]: 4FE5ECACA9: Failed to query MAIL-FROM: Host 'no-spf-lab.example.net' not found.
+Dec  8 15:51:45 host psa-pc-remote[128734]: 4FE5ECACA9: spf: stderr: PASS
+Dec  8 15:51:45 host psa-pc-remote[128734]: 4FE5ECACA9: check-quota: stderr: SKIP
+Dec  8 15:51:45 host postfix/qmgr[225658]: 4FE5ECACA9: from=<user@example.invalid>, size=480, nrcpt=1 (queue active)
+Dec  8 15:51:45 host postfix/smtpd[267122]: disconnect from host.example.test[192.0.2.10] ehlo=1 mail=1 rcpt=1 data=1 quit=1 commands=5
+Dec  8 15:51:45 host postfix/smtpd[267122]: connect from host.example.test[192.0.2.10]
+Dec  8 15:51:45 host postfix/smtpd[267122]: AE793CACAA: client=host.example.test[192.0.2.10]
+Dec  8 15:51:45 host psa-pc-remote[128734]: AE793CACAA: from=<info@example.com> to=<b@lab-mail.test>
+Dec  8 15:51:45 host postfix/cleanup[267128]: AE793CACAA: message-id=<user@example.invalid>
+Dec  8 15:51:45 host postfix-local[267135]: 4FE5ECACA9: from=<user@example.invalid>, to=<b@lab-mail.test>, dirname=/var/qmail/mailnames
+Dec  8 15:51:45 host dk_check[267137]: 4FE5ECACA9: DKIM Feed: No signature
+Dec  8 15:51:45 host postfix-local[267135]: 4FE5ECACA9: dk_check: stderr: PASS
+Dec  8 15:51:45 host dmarc[267138]: 4FE5ECACA9: DMARC: smtpdomain=no-spf-lab.example.net maildomain=no-spf-lab.example.net mailfrom=user@example.invalid stamp=1796745105 ip=192.0.2.10 adkim=strict aspf=strict p=QUARANTINE sp=UNSPECIFIED pct=100 align_dkim=fail align_spf=fail spfres=none dkimres=unknown dmarccheck=DMARC_POLICY_QUARANTINE dmarcstatus=DEFER
+Dec  8 15:51:45 host psa-pc-remote[128734]: AE793CACAA: py-limit-out: stderr: INFO:__main__:No SMTP AUTH and not running in sendmail context (incoming or unrestricted outgoing mail). SKIP message.
+Dec  8 15:51:45 host psa-pc-remote[128734]: AE793CACAA: py-limit-out: stderr: SKIP
+Dec  8 15:51:45 host psa-pc-remote[128734]: AE793CACAA: spf: stderr: PASS
+Dec  8 15:51:45 host psa-pc-remote[128734]: AE793CACAA: check-quota: stderr: SKIP
+Dec  8 15:51:46 host postfix/qmgr[225658]: AE793CACAA: from=<info@example.com>, size=436, nrcpt=1 (queue active)
+Dec  8 15:51:46 host postfix/smtpd[267122]: disconnect from host.example.test[192.0.2.10] ehlo=1 mail=1 rcpt=1 data=1 quit=1 commands=5
+Dec  8 15:51:46 host postfix/smtpd[267122]: connect from host.example.test[192.0.2.10]
+Dec  8 15:51:46 host postfix/smtpd[267122]: 07DCBCACAB: client=host.example.test[192.0.2.10]
+Dec  8 15:51:46 host psa-pc-remote[128734]: 07DCBCACAB: from=<user@example.invalid> to=<b@lab-mail.test>
+Dec  8 15:51:46 host postfix/cleanup[267128]: 07DCBCACAB: message-id=<user@example.invalid>
+Dec  8 15:51:46 host postfix-local[267149]: AE793CACAA: from=<info@example.com>, to=<b@lab-mail.test>, dirname=/var/qmail/mailnames
+Dec  8 15:51:46 host dk_check[267153]: AE793CACAA: DKIM Feed: No signature
+Dec  8 15:51:46 host postfix-local[267149]: AE793CACAA: dk_check: stderr: PASS
+Dec  8 15:51:46 host dmarc[267155]: AE793CACAA: DMARC: smtpdomain=example.com maildomain=example.com mailfrom=info@example.com stamp=1796745106 ip=192.0.2.10 adkim=strict aspf=strict p=REJECT sp=REJECT pct=100 align_dkim=fail align_spf=fail spfres=fail dkimres=unknown dmarccheck=DMARC_POLICY_REJECT dmarcstatus=STOP
+Dec  8 15:51:46 host postfix-local[267149]: AE793CACAA: dmarc: stderr: STOP
+Dec  8 15:51:46 host postfix-local[267149]: message discarded by a mail handler
+Dec  8 15:51:46 host postfix/pipe[267145]: AE793CACAA: to=<b@lab-mail.test>, relay=plesk_virtual, delay=0.36, delays=0.32/0.01/0/0.04, dsn=2.0.0, status=sent (delivered via plesk_virtual service)
+Dec  8 15:51:46 host postfix/qmgr[225658]: AE793CACAA: removed
+Dec  8 15:51:46 host dovecot: auth: Warning: Weak password schemes are allowed (auth_allow_weak_schemes=yes)
+Dec  8 15:51:46 host dovecot: service=lda, user=b@lab-mail.test, ip=[]. msgid=<user@example.invalid>: saved mail to INBOX.Spam
+Dec  8 15:51:46 host postfix-local[267135]: 4FE5ECACA9: dmarc: stderr: STOP
+Dec  8 15:51:46 host postfix-local[267135]: message discarded by a mail handler
+Dec  8 15:51:46 host postfix/pipe[267134]: 4FE5ECACA9: to=<b@lab-mail.test>, relay=plesk_virtual, delay=0.95, delays=0.4/0.01/0/0.54, dsn=2.0.0, status=sent (delivered via plesk_virtual service)
+Dec  8 15:51:46 host postfix/qmgr[225658]: 4FE5ECACA9: removed
+Dec  8 15:51:46 host psa-pc-remote[128734]: 07DCBCACAB: py-limit-out: stderr: INFO:__main__:No SMTP AUTH and not running in sendmail context (incoming or unrestricted outgoing mail). SKIP message.
+Dec  8 15:51:46 host psa-pc-remote[128734]: 07DCBCACAB: py-limit-out: stderr: SKIP
+Dec  8 15:51:46 host spf[267181]: 07DCBCACAB: Failed to query MAIL-FROM: Error code: (2) Could not find a valid SPF record
+Dec  8 15:51:46 host spf[267181]: 07DCBCACAB: Failed to query MAIL-FROM: Host 'no-spf-lab.example.net' not found.
+Dec  8 15:51:46 host psa-pc-remote[128734]: 07DCBCACAB: spf: stderr: PASS
+Dec  8 15:51:46 host psa-pc-remote[128734]: 07DCBCACAB: check-quota: stderr: SKIP
+Dec  8 15:51:46 host postfix/qmgr[225658]: 07DCBCACAB: from=<user@example.invalid>, size=515, nrcpt=1 (queue active)
+Dec  8 15:51:46 host postfix/smtpd[267122]: disconnect from host.example.test[192.0.2.10] ehlo=1 mail=1 rcpt=1 data=1 quit=1 commands=5
+Dec  8 15:51:46 host postfix-local[267183]: 07DCBCACAB: from=<user@example.invalid>, to=<b@lab-mail.test>, dirname=/var/qmail/mailnames
+Dec  8 15:51:46 host dovecot: imap-login: Login aborted: Logged out (no auth attempts in 0 secs) (no_auth_attempts): user=<>, rip=192.0.2.10, lip=192.0.2.10, secured, session=<A6DRUSFibLUp3+wS>
+Dec  8 15:51:46 host dk_check[267185]: 07DCBCACAB: DKIM Feed: No signature
+Dec  8 15:51:46 host postfix-local[267183]: 07DCBCACAB: dk_check: stderr: PASS
+Dec  8 15:51:46 host dmarc[267186]: 07DCBCACAB: DMARC: smtpdomain=no-spf-lab.example.net maildomain=no-spf-lab.example.net mailfrom=user@example.invalid stamp=1796745106 ip=192.0.2.10 adkim=strict aspf=strict p=QUARANTINE sp=UNSPECIFIED pct=100 align_dkim=fail align_spf=fail spfres=none dkimres=unknown dmarccheck=DMARC_POLICY_QUARANTINE dmarcstatus=DEFER
+Dec  8 15:51:46 host dovecot: service=lda, user=b@lab-mail.test, ip=[]. msgid=<user@example.invalid>: saved mail to INBOX.Spam
+Dec  8 15:51:46 host postfix-local[267183]: 07DCBCACAB: dmarc: stderr: STOP
+Dec  8 15:51:46 host postfix-local[267183]: message discarded by a mail handler
+Dec  8 15:51:46 host postfix/pipe[267145]: 07DCBCACAB: to=<b@lab-mail.test>, relay=plesk_virtual, delay=0.5, delays=0.36/0/0/0.14, dsn=2.0.0, status=sent (delivered via plesk_virtual service)
+Dec  8 15:51:46 host postfix/qmgr[225658]: 07DCBCACAB: removed
+Dec  8 15:52:43 host spamd[273718]: spamd: server started on IO::Socket::IP [::1]:783, IO::Socket::IP [127.0.0.1]:783 (running version 4.0.0)
+Dec  8 15:52:43 host spamd[273718]: spamd: server pid: 273718
+Dec  8 15:52:43 host spamd[273718]: spamd: server successfully spawned child process, pid 274041
+Dec  8 15:52:43 host spamd[273718]: spamd: server successfully spawned child process, pid 274042
+Dec  8 15:52:43 host spamd[273718]: prefork: child states: IS
+Dec  8 15:52:43 host spamd[273718]: prefork: child states: II
+Dec  8 15:53:30 host spamd[273718]: spamd: server killed by SIGTERM, shutting down
+Dec  8 15:53:33 host postfix/smtpd[280074]: connect from host.example.test[192.0.2.10]
+Dec  8 15:53:33 host postfix/smtpd[280074]: 94388C0134: client=host.example.test[192.0.2.10]
+Dec  8 15:53:33 host psa-pc-remote[128734]: 94388C0134: from=<user@example.invalid> to=<b@lab-mail.test>
+Dec  8 15:53:33 host postfix/cleanup[280078]: 94388C0134: message-id=<user@example.invalid>
+Dec  8 15:53:33 host psa-pc-remote[128734]: 94388C0134: py-limit-out: stderr: INFO:__main__:No SMTP AUTH and not running in sendmail context (incoming or unrestricted outgoing mail). SKIP message.
+Dec  8 15:53:33 host psa-pc-remote[128734]: 94388C0134: py-limit-out: stderr: SKIP
+Dec  8 15:53:33 host spf[280081]: 94388C0134: Failed to query MAIL-FROM: Error code: (2) Could not find a valid SPF record
+Dec  8 15:53:33 host spf[280081]: 94388C0134: Failed to query MAIL-FROM: Host 'lab.invalid' not found.
+Dec  8 15:53:33 host psa-pc-remote[128734]: 94388C0134: spf: stderr: PASS
+Dec  8 15:53:33 host psa-pc-remote[128734]: 94388C0134: check-quota: stderr: SKIP
+Dec  8 15:53:33 host postfix/qmgr[225658]: 94388C0134: from=<user@example.invalid>, size=455, nrcpt=1 (queue active)
+Dec  8 15:53:33 host postfix/smtpd[280074]: disconnect from host.example.test[192.0.2.10] ehlo=1 mail=1 rcpt=1 data=1 quit=1 commands=5
+Dec  8 15:53:33 host postfix/smtpd[280074]: connect from host.example.test[192.0.2.10]
+Dec  8 15:53:33 host postfix/smtpd[280074]: E5CBDC013E: client=host.example.test[192.0.2.10]
+Dec  8 15:53:33 host psa-pc-remote[128734]: E5CBDC013E: from=<info@example.com> to=<b@lab-mail.test>
+Dec  8 15:53:33 host postfix/cleanup[280078]: E5CBDC013E: message-id=<user@example.invalid>
+Dec  8 15:53:33 host postfix-local[280085]: 94388C0134: from=<user@example.invalid>, to=<b@lab-mail.test>, dirname=/var/qmail/mailnames
+Dec  8 15:53:33 host dk_check[280086]: 94388C0134: DKIM Feed: No signature
+Dec  8 15:53:33 host postfix-local[280085]: 94388C0134: dk_check: stderr: PASS
+Dec  8 15:53:33 host postfix-local[280085]: 94388C0134: dmarc: stderr: PASS
+Dec  8 15:53:34 host psa-pc-remote[128734]: E5CBDC013E: py-limit-out: stderr: INFO:__main__:No SMTP AUTH and not running in sendmail context (incoming or unrestricted outgoing mail). SKIP message.
+Dec  8 15:53:34 host psa-pc-remote[128734]: E5CBDC013E: py-limit-out: stderr: SKIP
+Dec  8 15:53:34 host psa-pc-remote[128734]: E5CBDC013E: spf: stderr: PASS
+Dec  8 15:53:34 host psa-pc-remote[128734]: E5CBDC013E: check-quota: stderr: SKIP
+Dec  8 15:53:34 host postfix/qmgr[225658]: E5CBDC013E: from=<info@example.com>, size=436, nrcpt=1 (queue active)
+Dec  8 15:53:34 host postfix/smtpd[280074]: disconnect from host.example.test[192.0.2.10] ehlo=1 mail=1 rcpt=1 data=1 quit=1 commands=5
+Dec  8 15:53:34 host postfix/smtpd[280074]: connect from host.example.test[192.0.2.10]
+Dec  8 15:53:34 host postfix/smtpd[280074]: 41216C0141: client=host.example.test[192.0.2.10]
+Dec  8 15:53:34 host psa-pc-remote[128734]: 41216C0141: from=<user@example.invalid> to=<b@lab-mail.test>
+Dec  8 15:53:34 host postfix/cleanup[280078]: 41216C0141: message-id=<user@example.invalid>
+Dec  8 15:53:34 host postfix-local[280092]: E5CBDC013E: from=<info@example.com>, to=<b@lab-mail.test>, dirname=/var/qmail/mailnames
+Dec  8 15:53:34 host dk_check[280094]: E5CBDC013E: DKIM Feed: No signature
+Dec  8 15:53:34 host postfix-local[280092]: E5CBDC013E: dk_check: stderr: PASS
+Dec  8 15:53:34 host dmarc[280095]: E5CBDC013E: DMARC: smtpdomain=example.com maildomain=example.com mailfrom=info@example.com stamp=1796745214 ip=192.0.2.10 adkim=strict aspf=strict p=REJECT sp=REJECT pct=100 align_dkim=fail align_spf=fail spfres=fail dkimres=unknown dmarccheck=DMARC_POLICY_REJECT dmarcstatus=STOP
+Dec  8 15:53:34 host postfix-local[280092]: E5CBDC013E: dmarc: stderr: STOP
+Dec  8 15:53:34 host postfix-local[280092]: message discarded by a mail handler
+Dec  8 15:53:34 host postfix/pipe[280091]: E5CBDC013E: to=<b@lab-mail.test>, relay=plesk_virtual, delay=0.37, delays=0.32/0.01/0/0.04, dsn=2.0.0, status=sent (delivered via plesk_virtual service)
+Dec  8 15:53:34 host postfix/qmgr[225658]: E5CBDC013E: removed
+Dec  8 15:53:34 host postfix-local[280085]: 94388C0134: arc-sign: stderr: PASS
+Dec  8 15:53:34 host psa-pc-remote[128734]: 41216C0141: py-limit-out: stderr: INFO:__main__:No SMTP AUTH and not running in sendmail context (incoming or unrestricted outgoing mail). SKIP message.
+Dec  8 15:53:34 host psa-pc-remote[128734]: 41216C0141: py-limit-out: stderr: SKIP
+Dec  8 15:53:34 host dovecot: service=lda, user=b@lab-mail.test, ip=[]. msgid=<user@example.invalid>: saved mail to INBOX
+Dec  8 15:53:34 host postfix/pipe[280083]: 94388C0134: to=<b@lab-mail.test>, relay=plesk_virtual, delay=0.93, delays=0.34/0.01/0/0.58, dsn=2.0.0, status=sent (delivered via plesk_virtual service)
+Dec  8 15:53:34 host postfix/qmgr[225658]: 94388C0134: removed
+Dec  8 15:53:34 host spf[280099]: 41216C0141: Failed to query MAIL-FROM: Error code: (2) Could not find a valid SPF record
+Dec  8 15:53:34 host spf[280099]: 41216C0141: Failed to query MAIL-FROM: Host 'lab.invalid' not found.
+Dec  8 15:53:34 host psa-pc-remote[128734]: 41216C0141: spf: stderr: PASS
+Dec  8 15:53:34 host psa-pc-remote[128734]: 41216C0141: check-quota: stderr: SKIP
+Dec  8 15:53:34 host postfix/qmgr[225658]: 41216C0141: from=<user@example.invalid>, size=490, nrcpt=1 (queue active)
+Dec  8 15:53:34 host postfix/smtpd[280074]: disconnect from host.example.test[192.0.2.10] ehlo=1 mail=1 rcpt=1 data=1 quit=1 commands=5
+Dec  8 15:53:34 host postfix-local[280101]: 41216C0141: from=<user@example.invalid>, to=<b@lab-mail.test>, dirname=/var/qmail/mailnames
+Dec  8 15:53:34 host dovecot: imap-login: Login aborted: Logged out (no auth attempts in 0 secs) (no_auth_attempts): user=<>, rip=192.0.2.10, lip=192.0.2.10, secured, session=<1b1EWCFiDIwp3+wS>
+Dec  8 15:53:34 host dk_check[280103]: 41216C0141: DKIM Feed: No signature
+Dec  8 15:53:34 host postfix-local[280101]: 41216C0141: dk_check: stderr: PASS
+Dec  8 15:53:34 host postfix-local[280101]: 41216C0141: dmarc: stderr: PASS
+Dec  8 15:53:35 host postfix-local[280101]: 41216C0141: arc-sign: stderr: PASS
+Dec  8 15:53:35 host dovecot: service=lda, user=b@lab-mail.test, ip=[]. msgid=<user@example.invalid>: saved mail to INBOX
+Dec  8 15:53:35 host postfix/pipe[280091]: 41216C0141: to=<b@lab-mail.test>, relay=plesk_virtual, delay=0.98, delays=0.33/0/0/0.65, dsn=2.0.0, status=sent (delivered via plesk_virtual service)
+Dec  8 15:53:35 host postfix/qmgr[225658]: 41216C0141: removed
+Dec  8 15:53:47 host spamd[280450]: logger: removing stderr method
+Dec  8 15:53:48 host postfix/smtpd[280074]: connect from host.example.test[192.0.2.10]
+Dec  8 15:53:48 host postfix/smtpd[280074]: C2C9FC0141: client=host.example.test[192.0.2.10]
+Dec  8 15:53:48 host psa-pc-remote[128734]: C2C9FC0141: from=<user@example.invalid> to=<b@lab-mail.test>
+Dec  8 15:53:48 host postfix/cleanup[280078]: C2C9FC0141: message-id=<user@example.invalid>
+Dec  8 15:53:49 host psa-pc-remote[128734]: C2C9FC0141: py-limit-out: stderr: INFO:__main__:No SMTP AUTH and not running in sendmail context (incoming or unrestricted outgoing mail). SKIP message.
+Dec  8 15:53:49 host psa-pc-remote[128734]: C2C9FC0141: py-limit-out: stderr: SKIP
+Dec  8 15:53:49 host spf[280609]: C2C9FC0141: Failed to query MAIL-FROM: Error code: (2) Could not find a valid SPF record
+Dec  8 15:53:49 host spf[280609]: C2C9FC0141: Failed to query MAIL-FROM: Host 'lab.invalid' not found.
+Dec  8 15:53:49 host psa-pc-remote[128734]: C2C9FC0141: spf: stderr: PASS
+Dec  8 15:53:49 host psa-pc-remote[128734]: C2C9FC0141: check-quota: stderr: SKIP
+Dec  8 15:53:49 host postfix/qmgr[225658]: C2C9FC0141: from=<user@example.invalid>, size=455, nrcpt=1 (queue active)
+Dec  8 15:53:49 host postfix/smtpd[280074]: disconnect from host.example.test[192.0.2.10] ehlo=1 mail=1 rcpt=1 data=1 quit=1 commands=5
+Dec  8 15:53:49 host postfix/smtpd[280074]: connect from host.example.test[192.0.2.10]
+Dec  8 15:53:49 host postfix/smtpd[280074]: 1E056C0142: client=host.example.test[192.0.2.10]
+Dec  8 15:53:49 host psa-pc-remote[128734]: 1E056C0142: from=<info@example.com> to=<b@lab-mail.test>
+Dec  8 15:53:49 host postfix/cleanup[280078]: 1E056C0142: message-id=<user@example.invalid>
+Dec  8 15:53:49 host postfix-local[280612]: C2C9FC0141: from=<user@example.invalid>, to=<b@lab-mail.test>, dirname=/var/qmail/mailnames
+Dec  8 15:53:49 host dk_check[280614]: C2C9FC0141: DKIM Feed: No signature
+Dec  8 15:53:49 host postfix-local[280612]: C2C9FC0141: dk_check: stderr: PASS
+Dec  8 15:53:49 host postfix-local[280612]: C2C9FC0141: dmarc: stderr: PASS
+Dec  8 15:53:49 host psa-pc-remote[128734]: 1E056C0142: py-limit-out: stderr: INFO:__main__:No SMTP AUTH and not running in sendmail context (incoming or unrestricted outgoing mail). SKIP message.
+Dec  8 15:53:49 host psa-pc-remote[128734]: 1E056C0142: py-limit-out: stderr: SKIP
+Dec  8 15:53:49 host psa-pc-remote[128734]: 1E056C0142: spf: stderr: PASS
+Dec  8 15:53:49 host psa-pc-remote[128734]: 1E056C0142: check-quota: stderr: SKIP
+Dec  8 15:53:49 host postfix/qmgr[225658]: 1E056C0142: from=<info@example.com>, size=436, nrcpt=1 (queue active)
+Dec  8 15:53:49 host postfix/smtpd[280074]: disconnect from host.example.test[192.0.2.10] ehlo=1 mail=1 rcpt=1 data=1 quit=1 commands=5
+Dec  8 15:53:49 host postfix/smtpd[280074]: connect from host.example.test[192.0.2.10]
+Dec  8 15:53:49 host postfix-local[280621]: 1E056C0142: from=<info@example.com>, to=<b@lab-mail.test>, dirname=/var/qmail/mailnames
+Dec  8 15:53:49 host postfix/smtpd[280074]: 6FF97C0145: client=host.example.test[192.0.2.10]
+Dec  8 15:53:49 host psa-pc-remote[128734]: 6FF97C0145: from=<user@example.invalid> to=<b@lab-mail.test>
+Dec  8 15:53:49 host postfix/cleanup[280078]: 6FF97C0145: message-id=<user@example.invalid>
+Dec  8 15:53:49 host dk_check[280622]: 1E056C0142: DKIM Feed: No signature
+Dec  8 15:53:49 host postfix-local[280621]: 1E056C0142: dk_check: stderr: PASS
+Dec  8 15:53:49 host dmarc[280624]: 1E056C0142: DMARC: smtpdomain=example.com maildomain=example.com mailfrom=info@example.com stamp=1796745229 ip=192.0.2.10 adkim=strict aspf=strict p=REJECT sp=REJECT pct=100 align_dkim=fail align_spf=fail spfres=fail dkimres=unknown dmarccheck=DMARC_POLICY_REJECT dmarcstatus=STOP
+Dec  8 15:53:49 host postfix-local[280621]: 1E056C0142: dmarc: stderr: STOP
+Dec  8 15:53:49 host postfix-local[280621]: message discarded by a mail handler
+Dec  8 15:53:49 host postfix/pipe[280091]: 1E056C0142: to=<b@lab-mail.test>, relay=plesk_virtual, delay=0.37, delays=0.33/0/0/0.04, dsn=2.0.0, status=sent (delivered via plesk_virtual service)
+Dec  8 15:53:49 host postfix/qmgr[225658]: 1E056C0142: removed
+Dec  8 15:53:49 host spamd[280471]: spamd: server started on IO::Socket::IP [::1]:783, IO::Socket::IP [127.0.0.1]:783 (running version 4.0.0)
+Dec  8 15:53:49 host spamd[280471]: spamd: server pid: 280471
+Dec  8 15:53:49 host spamd[280471]: spamd: server successfully spawned child process, pid 280625
+Dec  8 15:53:49 host spamd[280471]: spamd: server successfully spawned child process, pid 280626
+Dec  8 15:53:49 host spamd[280471]: prefork: child states: BS
+Dec  8 15:53:49 host spamd[280625]: spamd: connection from localhost.localdomain [::1]:54898 to port 783, fd 5
+Dec  8 15:53:49 host spamd[280625]: spamd: using default config for b@lab-mail.test: /var/qmail/mailnames/lab-mail.test/b/.spamassassin/user_prefs
+Dec  8 15:53:49 host spamd[280471]: spamd: server successfully spawned child process, pid 280627
+Dec  8 15:53:49 host spamd[280471]: prefork: adjust: 0 idle children less than 1 minimum idle children.  Increasing spamd children: 280627 started.
+Dec  8 15:53:49 host spamd[280471]: prefork: child states: BIS
+Dec  8 15:53:49 host spamd[280471]: prefork: child states: BII
+Dec  8 15:53:49 host spamd[280625]: spamd: processing message <user@example.invalid> for b@lab-mail.test:30
+Dec  8 15:53:49 host psa-pc-remote[128734]: 6FF97C0145: py-limit-out: stderr: INFO:__main__:No SMTP AUTH and not running in sendmail context (incoming or unrestricted outgoing mail). SKIP message.
+Dec  8 15:53:49 host psa-pc-remote[128734]: 6FF97C0145: py-limit-out: stderr: SKIP
+Dec  8 15:53:49 host spf[280628]: 6FF97C0145: Failed to query MAIL-FROM: Error code: (2) Could not find a valid SPF record
+Dec  8 15:53:49 host spf[280628]: 6FF97C0145: Failed to query MAIL-FROM: Host 'lab.invalid' not found.
+Dec  8 15:53:49 host psa-pc-remote[128734]: 6FF97C0145: spf: stderr: PASS
+Dec  8 15:53:49 host psa-pc-remote[128734]: 6FF97C0145: check-quota: stderr: SKIP
+Dec  8 15:53:49 host postfix/qmgr[225658]: 6FF97C0145: from=<user@example.invalid>, size=490, nrcpt=1 (queue active)
+Dec  8 15:53:49 host postfix/smtpd[280074]: disconnect from host.example.test[192.0.2.10] ehlo=1 mail=1 rcpt=1 data=1 quit=1 commands=5
+Dec  8 15:53:49 host postfix-local[280630]: 6FF97C0145: from=<user@example.invalid>, to=<b@lab-mail.test>, dirname=/var/qmail/mailnames
+Dec  8 15:53:49 host dovecot: imap-login: Login aborted: Logged out (no auth attempts in 0 secs) (no_auth_attempts): user=<>, rip=192.0.2.10, lip=192.0.2.10, secured, session=<cIssWSFi3rsp3+wS>
+Dec  8 15:53:49 host dk_check[280632]: 6FF97C0145: DKIM Feed: No signature
+Dec  8 15:53:49 host postfix-local[280630]: 6FF97C0145: dk_check: stderr: PASS
+Dec  8 15:53:49 host postfix-local[280630]: 6FF97C0145: dmarc: stderr: PASS
+Dec  8 15:53:49 host spamd[280626]: spamd: connection from localhost.localdomain [::1]:54910 to port 783, fd 5
+Dec  8 15:53:49 host spamd[280626]: spamd: using default config for b@lab-mail.test: /var/qmail/mailnames/lab-mail.test/b/.spamassassin/user_prefs
+Dec  8 15:53:49 host spamd[280626]: spamd: processing message <user@example.invalid> for b@lab-mail.test:30
+Dec  8 15:53:50 host spamd[280626]: check: dns_block_rule RCVD_IN_ZEN_BLOCKED_OPENDNS hit, creating /var/qmail/popuser/.spamassassin/dnsblock_zen.spamhaus.org (This means DNSBL blocked you due to too many queries. Set all affected rules score to 0, or use "dns_query_restriction deny zen.spamhaus.org" to disable queries)
+Dec  8 15:53:50 host spamd[280625]: check: dns_block_rule RCVD_IN_ZEN_BLOCKED_OPENDNS hit, creating /var/qmail/popuser/.spamassassin/dnsblock_zen.spamhaus.org (This means DNSBL blocked you due to too many queries. Set all affected rules score to 0, or use "dns_query_restriction deny zen.spamhaus.org" to disable queries)
+Dec  8 15:53:50 host spamd[280625]: spamd: identified spam (5.5/5.0) for b@lab-mail.test:30 in 0.8 seconds, 865 bytes.
+Dec  8 15:53:50 host spamd[280626]: spamd: identified spam (1005.5/5.0) for b@lab-mail.test:30 in 0.5 seconds, 900 bytes.
+Dec  8 15:53:50 host spamd[280625]: spamd: result: Y  5 - DKIM_ADSP_NXDOMAIN,KHOP_HELO_FCRDNS,NO_FM_NAME_IP_HOSTN,PDS_RDNS_DYNAMIC_FP,RCVD_IN_VALIDITY_RPBL,RCVD_IN_ZEN_BLOCKED_OPENDNS,RDNS_DYNAMIC,SPF_HELO_NONE,SPF_NONE scantime=0.8,size=865,user=b@lab-mail.test,uid=30,required_score=5.0,rhost=localhost.localdomain,raddr=::1,rport=54898,mid=<user@example.invalid>,autolearn=no autolearn_force=no
+Dec  8 15:53:50 host spamd[280626]: spamd: result: Y 1005 - DKIM_ADSP_NXDOMAIN,GTUBE,KHOP_HELO_FCRDNS,NO_FM_NAME_IP_HOSTN,PDS_RDNS_DYNAMIC_FP,RCVD_IN_VALIDITY_RPBL,RCVD_IN_ZEN_BLOCKED_OPENDNS,RDNS_DYNAMIC,SPF_HELO_NONE,SPF_NONE scantime=0.5,size=900,user=b@lab-mail.test,uid=30,required_score=5.0,rhost=localhost.localdomain,raddr=::1,rport=54910,mid=<user@example.invalid>,autolearn=no autolearn_force=no
+Dec  8 15:53:50 host spam[280616]: C2C9FC0141: SPAM detected_by=spamassassin action=move
+Dec  8 15:53:50 host spam[280635]: 6FF97C0145: SPAM detected_by=spamassassin action=move
+Dec  8 15:53:50 host spamd[280471]: prefork: child states: BII
+Dec  8 15:53:50 host spamd[280471]: prefork: child states: III
+Dec  8 15:53:50 host spamd[280471]: prefork: adjust: 3 idle children more than 2 maximum idle children. Decreasing spamd children: 280627 killed.
+Dec  8 15:53:50 host spamd[280471]: prefork: child states: IIK
+Dec  8 15:53:50 host spamd[280471]: spamd: handled cleanup of child pid [280627] due to SIGCHLD: interrupted, signal 2 (0002)
+Dec  8 15:53:50 host dovecot: service=lda, user=b@lab-mail.test, ip=[]. msgid=<user@example.invalid>: saved mail to INBOX.Spam
+Dec  8 15:53:50 host dovecot: service=lda, user=b@lab-mail.test, ip=[]. msgid=<user@example.invalid>: saved mail to INBOX.Spam
+Dec  8 15:53:50 host postfix-local[280612]: C2C9FC0141: spam: stderr: STOP
+Dec  8 15:53:50 host postfix-local[280612]: message discarded by a mail handler
+Dec  8 15:53:50 host postfix-local[280630]: 6FF97C0145: spam: stderr: STOP
+Dec  8 15:53:50 host postfix-local[280630]: message discarded by a mail handler
+Dec  8 15:53:50 host postfix/pipe[280083]: C2C9FC0141: to=<b@lab-mail.test>, relay=plesk_virtual, delay=1.6, delays=0.32/0/0/1.3, dsn=2.0.0, status=sent (delivered via plesk_virtual service)
+Dec  8 15:53:50 host postfix/qmgr[225658]: C2C9FC0141: removed
+Dec  8 15:53:50 host postfix/pipe[280091]: 6FF97C0145: to=<b@lab-mail.test>, relay=plesk_virtual, delay=0.93, delays=0.33/0/0/0.6, dsn=2.0.0, status=sent (delivered via plesk_virtual service)
+Dec  8 15:53:50 host postfix/qmgr[225658]: 6FF97C0145: removed
+Dec  8 15:53:59 host postfix/smtpd[280620]: connect from host.example.test[192.0.2.10]
+Dec  8 15:53:59 host postfix/smtpd[280620]: 25FFEC0141: client=host.example.test[192.0.2.10]
+Dec  8 15:53:59 host psa-pc-remote[128734]: 25FFEC0141: from=<user@example.invalid> to=<b@lab-mail.test>
+Dec  8 15:53:59 host postfix/cleanup[280078]: 25FFEC0141: message-id=<user@example.invalid>
+Dec  8 15:53:59 host psa-pc-remote[128734]: 25FFEC0141: py-limit-out: stderr: INFO:__main__:No SMTP AUTH and not running in sendmail context (incoming or unrestricted outgoing mail). SKIP message.
+Dec  8 15:53:59 host psa-pc-remote[128734]: 25FFEC0141: py-limit-out: stderr: SKIP
+Dec  8 15:53:59 host spf[280672]: 25FFEC0141: Failed to query MAIL-FROM: Error code: (2) Could not find a valid SPF record
+Dec  8 15:53:59 host spf[280672]: 25FFEC0141: Failed to query MAIL-FROM: Host 'lab.invalid' not found.
+Dec  8 15:53:59 host psa-pc-remote[128734]: 25FFEC0141: spf: stderr: PASS
+Dec  8 15:53:59 host psa-pc-remote[128734]: 25FFEC0141: check-quota: stderr: SKIP
+Dec  8 15:53:59 host postfix/qmgr[225658]: 25FFEC0141: from=<user@example.invalid>, size=455, nrcpt=1 (queue active)
+Dec  8 15:53:59 host postfix/smtpd[280620]: disconnect from host.example.test[192.0.2.10] ehlo=1 mail=1 rcpt=1 data=1 quit=1 commands=5
+Dec  8 15:53:59 host postfix/smtpd[280074]: connect from host.example.test[192.0.2.10]
+Dec  8 15:53:59 host postfix/smtpd[280074]: 737B1C0142: client=host.example.test[192.0.2.10]
+Dec  8 15:53:59 host psa-pc-remote[128734]: 737B1C0142: from=<info@example.com> to=<b@lab-mail.test>
+Dec  8 15:53:59 host postfix/cleanup[280078]: 737B1C0142: message-id=<user@example.invalid>
+Dec  8 15:53:59 host postfix-local[280674]: 25FFEC0141: from=<user@example.invalid>, to=<b@lab-mail.test>, dirname=/var/qmail/mailnames
+Dec  8 15:53:59 host dk_check[280676]: 25FFEC0141: DKIM Feed: No signature
+Dec  8 15:53:59 host postfix-local[280674]: 25FFEC0141: dk_check: stderr: PASS
+Dec  8 15:53:59 host postfix-local[280674]: 25FFEC0141: dmarc: stderr: PASS
+Dec  8 15:53:59 host spamd[280625]: spamd: connection from localhost.localdomain [::1]:38958 to port 783, fd 5
+Dec  8 15:53:59 host spamd[280625]: spamd: using default config for b@lab-mail.test: /var/qmail/mailnames/lab-mail.test/b/.spamassassin/user_prefs
+Dec  8 15:53:59 host spamd[280625]: spamd: processing message <user@example.invalid> for b@lab-mail.test:30
+Dec  8 15:53:59 host spamd[280625]: spamd: identified spam (5.4/5.0) for b@lab-mail.test:30 in 0.1 seconds, 865 bytes.
+Dec  8 15:53:59 host spamd[280625]: spamd: result: Y  5 - DKIM_ADSP_NXDOMAIN,KHOP_HELO_FCRDNS,NO_FM_NAME_IP_HOSTN,PDS_RDNS_DYNAMIC_FP,RCVD_IN_VALIDITY_RPBL,RDNS_DYNAMIC,SPF_HELO_NONE,SPF_NONE scantime=0.1,size=865,user=b@lab-mail.test,uid=30,required_score=5.0,rhost=localhost.localdomain,raddr=::1,rport=38958,mid=<user@example.invalid>,autolearn=no autolearn_force=no
+Dec  8 15:53:59 host spam[280678]: 25FFEC0141: SPAM detected_by=spamassassin action=move
+Dec  8 15:53:59 host spamd[280471]: prefork: child states: II
+Dec  8 15:53:59 host psa-pc-remote[128734]: 737B1C0142: py-limit-out: stderr: INFO:__main__:No SMTP AUTH and not running in sendmail context (incoming or unrestricted outgoing mail). SKIP message.
+Dec  8 15:53:59 host psa-pc-remote[128734]: 737B1C0142: py-limit-out: stderr: SKIP
+Dec  8 15:53:59 host dovecot: service=lda, user=b@lab-mail.test, ip=[]. msgid=<user@example.invalid>: saved mail to INBOX.Spam
+Dec  8 15:53:59 host postfix-local[280674]: 25FFEC0141: spam: stderr: STOP
+Dec  8 15:53:59 host postfix-local[280674]: message discarded by a mail handler
+Dec  8 15:53:59 host postfix/pipe[280083]: 25FFEC0141: to=<b@lab-mail.test>, relay=plesk_virtual, delay=0.57, delays=0.33/0/0/0.24, dsn=2.0.0, status=sent (delivered via plesk_virtual service)
+Dec  8 15:53:59 host postfix/qmgr[225658]: 25FFEC0141: removed
+Dec  8 15:53:59 host psa-pc-remote[128734]: 737B1C0142: spf: stderr: DATA REPLY:550:5.7.23 SPF validation failed.  : Reason: default
+Dec  8 15:53:59 host psa-pc-remote[128734]: 737B1C0142: spf: stderr: REJECT
+Dec  8 15:53:59 host postfix/cleanup[280078]: 737B1C0142: milter-reject: END-OF-MESSAGE from host.example.test[192.0.2.10]: 5.7.23 SPF validation failed.  : Reason: default; from=<info@example.com> to=<b@lab-mail.test> proto=ESMTP helo=<dev.example.net>
+Dec  8 15:53:59 host postfix/smtpd[280074]: disconnect from host.example.test[192.0.2.10] ehlo=1 mail=1 rcpt=1 data=0/1 rset=1 quit=1 commands=5/6
+Dec  8 15:53:59 host postfix/smtpd[280620]: connect from host.example.test[192.0.2.10]
+Dec  8 15:53:59 host postfix/smtpd[280620]: B5461C0141: client=host.example.test[192.0.2.10]
+Dec  8 15:53:59 host psa-pc-remote[128734]: B5461C0141: from=<user@example.invalid> to=<b@lab-mail.test>
+Dec  8 15:53:59 host postfix/cleanup[280078]: B5461C0141: message-id=<user@example.invalid>
+Dec  8 15:53:59 host psa-pc-remote[128734]: B5461C0141: py-limit-out: stderr: INFO:__main__:No SMTP AUTH and not running in sendmail context (incoming or unrestricted outgoing mail). SKIP message.
+Dec  8 15:53:59 host psa-pc-remote[128734]: B5461C0141: py-limit-out: stderr: SKIP
+Dec  8 15:54:00 host spf[280683]: B5461C0141: Failed to query MAIL-FROM: Error code: (2) Could not find a valid SPF record
+Dec  8 15:54:00 host spf[280683]: B5461C0141: Failed to query MAIL-FROM: Host 'lab.invalid' not found.
+Dec  8 15:54:00 host psa-pc-remote[128734]: B5461C0141: spf: stderr: PASS
+Dec  8 15:54:00 host psa-pc-remote[128734]: B5461C0141: check-quota: stderr: SKIP
+Dec  8 15:54:00 host postfix/qmgr[225658]: B5461C0141: from=<user@example.invalid>, size=490, nrcpt=1 (queue active)
+Dec  8 15:54:00 host postfix/smtpd[280620]: disconnect from host.example.test[192.0.2.10] ehlo=1 mail=1 rcpt=1 data=1 quit=1 commands=5
+Dec  8 15:54:00 host postfix-local[280685]: B5461C0141: from=<user@example.invalid>, to=<b@lab-mail.test>, dirname=/var/qmail/mailnames
+Dec  8 15:54:00 host dovecot: imap-login: Login aborted: Logged out (no auth attempts in 0 secs) (no_auth_attempts): user=<>, rip=192.0.2.10, lip=192.0.2.10, secured, session=<pVLJWSFidNsp3+wS>
+Dec  8 15:54:00 host dk_check[280687]: B5461C0141: DKIM Feed: No signature
+Dec  8 15:54:00 host postfix-local[280685]: B5461C0141: dk_check: stderr: PASS
+Dec  8 15:54:00 host postfix-local[280685]: B5461C0141: dmarc: stderr: PASS
+Dec  8 15:54:00 host spamd[280625]: spamd: connection from localhost.localdomain [::1]:38960 to port 783, fd 5
+Dec  8 15:54:00 host spamd[280625]: spamd: using default config for b@lab-mail.test: /var/qmail/mailnames/lab-mail.test/b/.spamassassin/user_prefs
+Dec  8 15:54:00 host spamd[280625]: spamd: processing message <user@example.invalid> for b@lab-mail.test:30
+Dec  8 15:54:00 host spamd[280625]: spamd: identified spam (1005.4/5.0) for b@lab-mail.test:30 in 0.1 seconds, 900 bytes.
+Dec  8 15:54:00 host spamd[280625]: spamd: result: Y 1005 - DKIM_ADSP_NXDOMAIN,GTUBE,KHOP_HELO_FCRDNS,NO_FM_NAME_IP_HOSTN,PDS_RDNS_DYNAMIC_FP,RCVD_IN_VALIDITY_RPBL,RDNS_DYNAMIC,SPF_HELO_NONE,SPF_NONE scantime=0.1,size=900,user=b@lab-mail.test,uid=30,required_score=5.0,rhost=localhost.localdomain,raddr=::1,rport=38960,mid=<user@example.invalid>,autolearn=no autolearn_force=no
+Dec  8 15:54:00 host spam[280690]: B5461C0141: SPAM detected_by=spamassassin action=move
+Dec  8 15:54:00 host spamd[280471]: prefork: child states: II
+Dec  8 15:54:00 host dovecot: service=lda, user=b@lab-mail.test, ip=[]. msgid=<user@example.invalid>: saved mail to INBOX.Spam
+Dec  8 15:54:00 host postfix-local[280685]: B5461C0141: spam: stderr: STOP
+Dec  8 15:54:00 host postfix-local[280685]: message discarded by a mail handler
+Dec  8 15:54:00 host postfix/pipe[280091]: B5461C0141: to=<b@lab-mail.test>, relay=plesk_virtual, delay=0.56, delays=0.32/0/0/0.25, dsn=2.0.0, status=sent (delivered via plesk_virtual service)
+Dec  8 15:54:00 host postfix/qmgr[225658]: B5461C0141: removed
+Dec  8 15:54:11 host postfix/postfix-script[280767]: refreshing the Postfix mail system
+Dec  8 15:54:11 host postfix/master[75941]: reload -- version 3.8.6, configuration /etc/postfix
+Dec  8 15:54:11 host postfix/anvil[267124]: statistics: max connection rate 9/60s for (smtp:192.0.2.10) at Dec  8 15:53:59
+Dec  8 15:54:11 host postfix/anvil[267124]: statistics: max connection count 1 for (smtp:192.0.2.10) at Dec  8 15:51:45
+Dec  8 15:54:11 host postfix/anvil[267124]: statistics: max cache size 1 at Dec  8 15:51:45
+Dec  8 15:54:11 host dovecot: master: Warning: SIGHUP received - reloading configuration
+Dec  8 15:54:15 host postfix/smtpd[280801]: connect from host.example.test[192.0.2.10]
+Dec  8 15:54:15 host postfix/smtpd[280801]: 182DAC0134: client=host.example.test[192.0.2.10]
+Dec  8 15:54:15 host psa-pc-remote[128734]: 182DAC0134: from=<user@example.invalid> to=<b@lab-mail.test>
+Dec  8 15:54:15 host psa-pc-remote[128734]: 182DAC0134: grey: stderr: DEFER
+Dec  8 15:54:15 host psa-pc-remote[128734]: [conn:0x7e4aa802aa30] Message aborted.
+Dec  8 15:54:15 host postfix/smtpd[280801]: 182DAC0134: milter-reject: DATA from host.example.test[192.0.2.10]: 451 4.7.1 Service unavailable - try again later; from=<user@example.invalid> to=<b@lab-mail.test> proto=ESMTP helo=<dev.example.net>
+Dec  8 15:54:15 host postfix/smtpd[280801]: disconnect from host.example.test[192.0.2.10] ehlo=1 mail=1 rcpt=1 data=0/1 quit=1 commands=4/5
+Dec  8 15:54:15 host postfix/smtpd[280801]: connect from host.example.test[192.0.2.10]
+Dec  8 15:54:15 host postfix/smtpd[280801]: 1DB39C0134: client=host.example.test[192.0.2.10]
+Dec  8 15:54:15 host psa-pc-remote[128734]: 1DB39C0134: from=<info@example.com> to=<b@lab-mail.test>
+Dec  8 15:54:15 host psa-pc-remote[128734]: 1DB39C0134: grey: stderr: DEFER
+Dec  8 15:54:15 host psa-pc-remote[128734]: [conn:0x7e4aa802aa30] Message aborted.
+Dec  8 15:54:15 host postfix/smtpd[280801]: 1DB39C0134: milter-reject: DATA from host.example.test[192.0.2.10]: 451 4.7.1 Service unavailable - try again later; from=<info@example.com> to=<b@lab-mail.test> proto=ESMTP helo=<dev.example.net>
+Dec  8 15:54:15 host postfix/smtpd[280801]: disconnect from host.example.test[192.0.2.10] ehlo=1 mail=1 rcpt=1 data=0/1 quit=1 commands=4/5
+Dec  8 15:54:15 host postfix/smtpd[280801]: connect from host.example.test[192.0.2.10]
+Dec  8 15:54:15 host postfix/smtpd[280801]: 22743C0134: client=host.example.test[192.0.2.10]
+Dec  8 15:54:15 host psa-pc-remote[128734]: 22743C0134: from=<user@example.invalid> to=<b@lab-mail.test>
+Dec  8 15:54:15 host psa-pc-remote[128734]: 22743C0134: grey: stderr: DEFER
+Dec  8 15:54:15 host psa-pc-remote[128734]: [conn:0x7e4aa0028b40] Message aborted.
+Dec  8 15:54:15 host postfix/smtpd[280801]: 22743C0134: milter-reject: DATA from host.example.test[192.0.2.10]: 451 4.7.1 Service unavailable - try again later; from=<user@example.invalid> to=<b@lab-mail.test> proto=ESMTP helo=<dev.example.net>
+Dec  8 15:54:15 host postfix/smtpd[280801]: disconnect from host.example.test[192.0.2.10] ehlo=1 mail=1 rcpt=1 data=0/1 quit=1 commands=4/5
+Dec  8 15:54:15 host dovecot: auth: Warning: Weak password schemes are allowed (auth_allow_weak_schemes=yes)
+Dec  8 15:54:15 host dovecot: imap-login: Login aborted: Logged out (no auth attempts in 0 secs) (no_auth_attempts): user=<>, rip=192.0.2.10, lip=192.0.2.10, secured, session=<m2uwWiFiwpAp3+wS>
+Dec  8 15:54:25 host postfix/smtpd[280857]: connect from host.example.test[192.0.2.10]
+Dec  8 15:54:25 host postfix/smtpd[280857]: 5E81CC0143: client=host.example.test[192.0.2.10], sasl_method=CRAM-MD5, sasl_username=sender@lab-mail.test
+Dec  8 15:54:25 host psa-pc-remote[128734]: 5E81CC0143: from=<sender@lab-mail.test> to=<sender@lab-mail.test>
+Dec  8 15:54:25 host psa-pc-remote[128734]: 5E81CC0143: grey: stderr: SKIP
+Dec  8 15:54:25 host postfix/cleanup[280808]: 5E81CC0143: message-id=<user@example.invalid>
+Dec  8 15:54:25 host psa-pc-remote[128734]: 5E81CC0143: py-limit-out: stderr: INFO:__main__:Setting 'X-PPP-Vhost' header to 'lab-mail.test'
+Dec  8 15:54:25 host psa-pc-remote[128734]: 5E81CC0143: py-limit-out: stderr: PASS
+Dec  8 15:54:25 host psa-pc-remote[128734]: 5E81CC0143: spf: stderr: PASS
+Dec  8 15:54:25 host psa-pc-remote[128734]: 5E81CC0143: check-quota: stderr: SKIP
+Dec  8 15:54:25 host dk_sign[280864]: 5E81CC0143: Authorized user (SMTP_AUTHORIZED=sender@lab-mail.test) -> signing
+Dec  8 15:54:25 host psa-pc-remote[128734]: 5E81CC0143: dk_sign: stderr: PASS
+Dec  8 15:54:25 host postfix/qmgr[280773]: 5E81CC0143: from=<sender@lab-mail.test>, size=497, nrcpt=1 (queue active)
+Dec  8 15:54:25 host postfix/smtpd[280857]: disconnect from host.example.test[192.0.2.10] ehlo=1 auth=1 mail=1 rcpt=1 data=1 quit=1 commands=6
+Dec  8 15:54:25 host postfix/smtpd[280857]: connect from host.example.test[192.0.2.10]
+Dec  8 15:54:25 host postfix-local[280867]: 5E81CC0143: from=<sender@lab-mail.test>, to=<sender@lab-mail.test>, dirname=/var/qmail/mailnames
+Dec  8 15:54:25 host postfix/smtpd[280857]: C2AF2C0146: client=host.example.test[192.0.2.10], sasl_method=CRAM-MD5, sasl_username=sender@lab-mail.test
+Dec  8 15:54:25 host psa-pc-remote[128734]: C2AF2C0146: from=<sender@lab-mail.test> to=<sender@lab-mail.test>
+Dec  8 15:54:25 host psa-pc-remote[128734]: C2AF2C0146: grey: stderr: SKIP
+Dec  8 15:54:25 host postfix/cleanup[280808]: C2AF2C0146: message-id=<user@example.invalid>
+Dec  8 15:54:25 host dk_check[280868]: 5E81CC0143: DKIM verification (d=lab-mail.test, 0-bit key) failed: key DNS query failed
+Dec  8 15:54:25 host postfix-local[280867]: 5E81CC0143: dk_check: stderr: PASS
+Dec  8 15:54:25 host postfix-local[280867]: 5E81CC0143: dmarc: stderr: PASS
+Dec  8 15:54:26 host psa-pc-remote[128734]: C2AF2C0146: py-limit-out: stderr: INFO:__main__:Setting 'X-PPP-Vhost' header to 'lab-mail.test'
+Dec  8 15:54:26 host psa-pc-remote[128734]: C2AF2C0146: py-limit-out: stderr: PASS
+Dec  8 15:54:26 host psa-pc-remote[128734]: C2AF2C0146: spf: stderr: PASS
+Dec  8 15:54:26 host psa-pc-remote[128734]: C2AF2C0146: check-quota: stderr: SKIP
+Dec  8 15:54:26 host dk_sign[280875]: C2AF2C0146: Authorized user (SMTP_AUTHORIZED=sender@lab-mail.test) -> signing
+Dec  8 15:54:26 host psa-pc-remote[128734]: C2AF2C0146: dk_sign: stderr: PASS
+Dec  8 15:54:26 host postfix/qmgr[280773]: C2AF2C0146: from=<sender@lab-mail.test>, size=497, nrcpt=1 (queue active)
+Dec  8 15:54:26 host postfix/smtpd[280857]: disconnect from host.example.test[192.0.2.10] ehlo=1 auth=1 mail=1 rcpt=1 data=1 quit=1 commands=6
+Dec  8 15:54:26 host postfix/smtpd[280866]: connect from host.example.test[192.0.2.10]
+Dec  8 15:54:26 host postfix-local[280877]: C2AF2C0146: from=<sender@lab-mail.test>, to=<sender@lab-mail.test>, dirname=/var/qmail/mailnames
+Dec  8 15:54:26 host dk_check[280878]: C2AF2C0146: DKIM verification (d=lab-mail.test, 0-bit key) failed: key DNS query failed
+Dec  8 15:54:26 host postfix-local[280877]: C2AF2C0146: dk_check: stderr: PASS
+Dec  8 15:54:26 host postfix/smtpd[280866]: 32450C014C: client=host.example.test[192.0.2.10], sasl_method=CRAM-MD5, sasl_username=sender@lab-mail.test
+Dec  8 15:54:26 host psa-pc-remote[128734]: 32450C014C: from=<sender@lab-mail.test> to=<sender@lab-mail.test>
+Dec  8 15:54:26 host psa-pc-remote[128734]: 32450C014C: grey: stderr: SKIP
+Dec  8 15:54:26 host postfix/cleanup[280808]: 32450C014C: message-id=<user@example.invalid>
+Dec  8 15:54:26 host postfix-local[280877]: C2AF2C0146: dmarc: stderr: PASS
+Dec  8 15:54:26 host postfix-local[280867]: 5E81CC0143: arc-sign: stderr: PASS
+Dec  8 15:54:26 host psa-pc-remote[128734]: 32450C014C: py-limit-out: stderr: INFO:__main__:Setting 'X-PPP-Vhost' header to 'lab-mail.test'
+Dec  8 15:54:26 host psa-pc-remote[128734]: 32450C014C: py-limit-out: stderr: PASS
+Dec  8 15:54:26 host psa-pc-remote[128734]: 32450C014C: spf: stderr: PASS
+Dec  8 15:54:26 host psa-pc-remote[128734]: 32450C014C: check-quota: stderr: SKIP
+Dec  8 15:54:26 host dk_sign[280906]: 32450C014C: Authorized user (SMTP_AUTHORIZED=sender@lab-mail.test) -> signing
+Dec  8 15:54:26 host psa-pc-remote[128734]: 32450C014C: dk_sign: stderr: PASS
+Dec  8 15:54:26 host postfix/qmgr[280773]: 32450C014C: from=<sender@lab-mail.test>, size=497, nrcpt=1 (queue active)
+Dec  8 15:54:26 host postfix/smtpd[280866]: disconnect from host.example.test[192.0.2.10] ehlo=1 auth=1 mail=1 rcpt=1 data=1 quit=1 commands=6
+Dec  8 15:54:26 host postfix/smtpd[280857]: connect from host.example.test[192.0.2.10]
+Dec  8 15:54:26 host dovecot: service=lda, user=sender@lab-mail.test, ip=[]. msgid=<user@example.invalid>: saved mail to INBOX
+Dec  8 15:54:26 host postfix/pipe[280865]: 5E81CC0143: to=<sender@lab-mail.test>, relay=plesk_virtual, delay=1.2, delays=0.37/0.01/0/0.84, dsn=2.0.0, status=sent (delivered via plesk_virtual service)
+Dec  8 15:54:26 host postfix/qmgr[280773]: 5E81CC0143: removed
+Dec  8 15:54:26 host postfix-local[280908]: 32450C014C: from=<sender@lab-mail.test>, to=<sender@lab-mail.test>, dirname=/var/qmail/mailnames
+Dec  8 15:54:26 host postfix/smtpd[280857]: 9A5B5C014F: client=host.example.test[192.0.2.10], sasl_method=CRAM-MD5, sasl_username=sender@lab-mail.test
+Dec  8 15:54:26 host psa-pc-remote[128734]: 9A5B5C014F: from=<sender@lab-mail.test> to=<sender@lab-mail.test>
+Dec  8 15:54:26 host psa-pc-remote[128734]: 9A5B5C014F: grey: stderr: SKIP
+Dec  8 15:54:26 host postfix/cleanup[280808]: 9A5B5C014F: message-id=<user@example.invalid>
+Dec  8 15:54:26 host dk_check[280909]: 32450C014C: DKIM verification (d=lab-mail.test, 0-bit key) failed: key DNS query failed
+Dec  8 15:54:26 host postfix-local[280908]: 32450C014C: dk_check: stderr: PASS
+Dec  8 15:54:26 host postfix-local[280877]: C2AF2C0146: arc-sign: stderr: PASS
+Dec  8 15:54:26 host postfix-local[280908]: 32450C014C: dmarc: stderr: PASS
+Dec  8 15:54:26 host dovecot: service=lda, user=sender@lab-mail.test, ip=[]. msgid=<user@example.invalid>: saved mail to INBOX
+Dec  8 15:54:26 host postfix/pipe[280876]: C2AF2C0146: to=<sender@lab-mail.test>, relay=plesk_virtual, delay=0.98, delays=0.35/0.01/0/0.62, dsn=2.0.0, status=sent (delivered via plesk_virtual service)
+Dec  8 15:54:26 host postfix/qmgr[280773]: C2AF2C0146: removed
+Dec  8 15:54:26 host psa-pc-remote[128734]: 9A5B5C014F: py-limit-out: stderr: INFO:__main__:Setting 'X-PPP-Vhost' header to 'lab-mail.test'
+Dec  8 15:54:26 host psa-pc-remote[128734]: 9A5B5C014F: py-limit-out: stderr: PASS
+Dec  8 15:54:26 host psa-pc-remote[128734]: 9A5B5C014F: spf: stderr: PASS
+Dec  8 15:54:26 host psa-pc-remote[128734]: 9A5B5C014F: check-quota: stderr: SKIP
+Dec  8 15:54:26 host dk_sign[280919]: 9A5B5C014F: Authorized user (SMTP_AUTHORIZED=sender@lab-mail.test) -> signing
+Dec  8 15:54:26 host psa-pc-remote[128734]: 9A5B5C014F: dk_sign: stderr: PASS
+Dec  8 15:54:26 host postfix/qmgr[280773]: 9A5B5C014F: from=<sender@lab-mail.test>, size=497, nrcpt=1 (queue active)
+Dec  8 15:54:26 host postfix/smtpd[280857]: disconnect from host.example.test[192.0.2.10] ehlo=1 auth=1 mail=1 rcpt=1 data=1 quit=1 commands=6
+Dec  8 15:54:26 host postfix/smtpd[280866]: connect from host.example.test[192.0.2.10]
+Dec  8 15:54:26 host postfix-local[280920]: 9A5B5C014F: from=<sender@lab-mail.test>, to=<sender@lab-mail.test>, dirname=/var/qmail/mailnames
+Dec  8 15:54:27 host dk_check[280921]: 9A5B5C014F: DKIM verification (d=lab-mail.test, 0-bit key) failed: key DNS query failed
+Dec  8 15:54:27 host postfix-local[280920]: 9A5B5C014F: dk_check: stderr: PASS
+Dec  8 15:54:27 host postfix/smtpd[280866]: 08255C0149: client=host.example.test[192.0.2.10], sasl_method=CRAM-MD5, sasl_username=sender@lab-mail.test
+Dec  8 15:54:27 host psa-pc-remote[128734]: 08255C0149: from=<sender@lab-mail.test> to=<sender@lab-mail.test>
+Dec  8 15:54:27 host psa-pc-remote[128734]: 08255C0149: grey: stderr: SKIP
+Dec  8 15:54:27 host postfix/cleanup[280808]: 08255C0149: message-id=<user@example.invalid>
+Dec  8 15:54:27 host postfix-local[280920]: 9A5B5C014F: dmarc: stderr: PASS
+Dec  8 15:54:27 host postfix-local[280908]: 32450C014C: arc-sign: stderr: PASS
+Dec  8 15:54:27 host dovecot: service=lda, user=sender@lab-mail.test, ip=[]. msgid=<user@example.invalid>: saved mail to INBOX
+Dec  8 15:54:27 host postfix/pipe[280907]: 32450C014C: to=<sender@lab-mail.test>, relay=plesk_virtual, delay=1, delays=0.39/0.01/0/0.64, dsn=2.0.0, status=sent (delivered via plesk_virtual service)
+Dec  8 15:54:27 host postfix/qmgr[280773]: 32450C014C: removed
+Dec  8 15:54:27 host psa-pc-remote[128734]: 08255C0149: py-limit-out: stderr: INFO:__main__:Setting 'X-PPP-Vhost' header to 'lab-mail.test'
+Dec  8 15:54:27 host psa-pc-remote[128734]: 08255C0149: py-limit-out: stderr: PASS
+Dec  8 15:54:27 host psa-pc-remote[128734]: 08255C0149: spf: stderr: PASS
+Dec  8 15:54:27 host psa-pc-remote[128734]: 08255C0149: check-quota: stderr: SKIP
+Dec  8 15:54:27 host dk_sign[280931]: 08255C0149: Authorized user (SMTP_AUTHORIZED=sender@lab-mail.test) -> signing
+Dec  8 15:54:27 host psa-pc-remote[128734]: 08255C0149: dk_sign: stderr: PASS
+Dec  8 15:54:27 host postfix/qmgr[280773]: 08255C0149: from=<sender@lab-mail.test>, size=497, nrcpt=1 (queue active)
+Dec  8 15:54:27 host postfix/smtpd[280866]: disconnect from host.example.test[192.0.2.10] ehlo=1 auth=1 mail=1 rcpt=1 data=1 quit=1 commands=6
+Dec  8 15:54:27 host postfix/smtpd[280857]: connect from host.example.test[192.0.2.10]
+Dec  8 15:54:27 host postfix-local[280932]: 08255C0149: from=<sender@lab-mail.test>, to=<sender@lab-mail.test>, dirname=/var/qmail/mailnames
+Dec  8 15:54:27 host postfix/smtpd[280857]: 6B82DC014C: client=host.example.test[192.0.2.10], sasl_method=CRAM-MD5, sasl_username=sender@lab-mail.test
+Dec  8 15:54:27 host psa-pc-remote[128734]: 6B82DC014C: from=<sender@lab-mail.test> to=<sender@lab-mail.test>
+Dec  8 15:54:27 host dk_check[280933]: 08255C0149: DKIM verification (d=lab-mail.test, 0-bit key) failed: key DNS query failed
+Dec  8 15:54:27 host postfix-local[280932]: 08255C0149: dk_check: stderr: PASS
+Dec  8 15:54:27 host psa-pc-remote[128734]: 6B82DC014C: grey: stderr: SKIP
+Dec  8 15:54:27 host postfix/cleanup[280808]: 6B82DC014C: message-id=<user@example.invalid>
+Dec  8 15:54:27 host postfix-local[280932]: 08255C0149: dmarc: stderr: PASS
+Dec  8 15:54:27 host postfix-local[280920]: 9A5B5C014F: arc-sign: stderr: PASS
+Dec  8 15:54:27 host dovecot: service=lda, user=sender@lab-mail.test, ip=[]. msgid=<user@example.invalid>: saved mail to INBOX
+Dec  8 15:54:27 host postfix/pipe[280865]: 9A5B5C014F: to=<sender@lab-mail.test>, relay=plesk_virtual, delay=0.98, delays=0.35/0/0/0.63, dsn=2.0.0, status=sent (delivered via plesk_virtual service)
+Dec  8 15:54:27 host postfix/qmgr[280773]: 9A5B5C014F: removed
+Dec  8 15:54:27 host psa-pc-remote[128734]: 6B82DC014C: py-limit-out: stderr: INFO:__main__:Setting 'X-PPP-Vhost' header to 'lab-mail.test'
+Dec  8 15:54:27 host psa-pc-remote[128734]: 6B82DC014C: py-limit-out: stderr: PASS
+Dec  8 15:54:27 host psa-pc-remote[128734]: 6B82DC014C: spf: stderr: PASS
+Dec  8 15:54:27 host psa-pc-remote[128734]: 6B82DC014C: check-quota: stderr: SKIP
+Dec  8 15:54:27 host dk_sign[280943]: 6B82DC014C: Authorized user (SMTP_AUTHORIZED=sender@lab-mail.test) -> signing
+Dec  8 15:54:27 host psa-pc-remote[128734]: 6B82DC014C: dk_sign: stderr: PASS
+Dec  8 15:54:27 host postfix/qmgr[280773]: 6B82DC014C: from=<sender@lab-mail.test>, size=497, nrcpt=1 (queue active)
+Dec  8 15:54:27 host postfix/smtpd[280857]: disconnect from host.example.test[192.0.2.10] ehlo=1 auth=1 mail=1 rcpt=1 data=1 quit=1 commands=6
+Dec  8 15:54:27 host postfix/smtpd[280866]: connect from host.example.test[192.0.2.10]
+Dec  8 15:54:27 host postfix-local[280944]: 6B82DC014C: from=<sender@lab-mail.test>, to=<sender@lab-mail.test>, dirname=/var/qmail/mailnames
+Dec  8 15:54:27 host postfix/smtpd[280866]: CDE4BC014F: client=host.example.test[192.0.2.10], sasl_method=CRAM-MD5, sasl_username=sender@lab-mail.test
+Dec  8 15:54:27 host psa-pc-remote[128734]: CDE4BC014F: from=<sender@lab-mail.test> to=<sender@lab-mail.test>
+Dec  8 15:54:27 host dk_check[280945]: 6B82DC014C: DKIM verification (d=lab-mail.test, 0-bit key) failed: key DNS query failed
+Dec  8 15:54:27 host postfix-local[280944]: 6B82DC014C: dk_check: stderr: PASS
+Dec  8 15:54:27 host psa-pc-remote[128734]: CDE4BC014F: grey: stderr: SKIP
+Dec  8 15:54:27 host postfix/cleanup[280808]: CDE4BC014F: message-id=<user@example.invalid>
+Dec  8 15:54:27 host postfix-local[280932]: 08255C0149: arc-sign: stderr: PASS
+Dec  8 15:54:27 host postfix-local[280944]: 6B82DC014C: dmarc: stderr: PASS
+Dec  8 15:54:28 host dovecot: service=lda, user=sender@lab-mail.test, ip=[]. msgid=<user@example.invalid>: saved mail to INBOX
+Dec  8 15:54:28 host postfix/pipe[280876]: 08255C0149: to=<sender@lab-mail.test>, relay=plesk_virtual, delay=1, delays=0.36/0/0/0.64, dsn=2.0.0, status=sent (delivered via plesk_virtual service)
+Dec  8 15:54:28 host postfix/qmgr[280773]: 08255C0149: removed
+Dec  8 15:54:28 host psa-pc-remote[128734]: CDE4BC014F: py-limit-out: stderr: INFO:__main__:Setting 'X-PPP-Vhost' header to 'lab-mail.test'
+Dec  8 15:54:28 host psa-pc-remote[128734]: CDE4BC014F: py-limit-out: stderr: PASS
+Dec  8 15:54:28 host psa-pc-remote[128734]: CDE4BC014F: spf: stderr: PASS
+Dec  8 15:54:28 host psa-pc-remote[128734]: CDE4BC014F: check-quota: stderr: SKIP
+Dec  8 15:54:28 host dk_sign[280955]: CDE4BC014F: Authorized user (SMTP_AUTHORIZED=sender@lab-mail.test) -> signing
+Dec  8 15:54:28 host psa-pc-remote[128734]: CDE4BC014F: dk_sign: stderr: PASS
+Dec  8 15:54:28 host postfix/qmgr[280773]: CDE4BC014F: from=<sender@lab-mail.test>, size=497, nrcpt=1 (queue active)
+Dec  8 15:54:28 host postfix/smtpd[280866]: disconnect from host.example.test[192.0.2.10] ehlo=1 auth=1 mail=1 rcpt=1 data=1 quit=1 commands=6
+Dec  8 15:54:28 host postfix/smtpd[280857]: connect from host.example.test[192.0.2.10]
+Dec  8 15:54:28 host postfix-local[280956]: CDE4BC014F: from=<sender@lab-mail.test>, to=<sender@lab-mail.test>, dirname=/var/qmail/mailnames
+Dec  8 15:54:28 host postfix/smtpd[280857]: 3DDCDC0149: client=host.example.test[192.0.2.10], sasl_method=CRAM-MD5, sasl_username=sender@lab-mail.test
+Dec  8 15:54:28 host psa-pc-remote[128734]: 3DDCDC0149: from=<sender@lab-mail.test> to=<sender@lab-mail.test>
+Dec  8 15:54:28 host dk_check[280957]: CDE4BC014F: DKIM verification (d=lab-mail.test, 0-bit key) failed: key DNS query failed
+Dec  8 15:54:28 host postfix-local[280956]: CDE4BC014F: dk_check: stderr: PASS
+Dec  8 15:54:28 host psa-pc-remote[128734]: 3DDCDC0149: grey: stderr: SKIP
+Dec  8 15:54:28 host postfix/cleanup[280808]: 3DDCDC0149: message-id=<user@example.invalid>
+Dec  8 15:54:28 host postfix-local[280956]: CDE4BC014F: dmarc: stderr: PASS
+Dec  8 15:54:28 host postfix-local[280944]: 6B82DC014C: arc-sign: stderr: PASS
+Dec  8 15:54:28 host dovecot: service=lda, user=sender@lab-mail.test, ip=[]. msgid=<user@example.invalid>: saved mail to INBOX
+Dec  8 15:54:28 host postfix/pipe[280907]: 6B82DC014C: to=<sender@lab-mail.test>, relay=plesk_virtual, delay=1, delays=0.35/0/0/0.64, dsn=2.0.0, status=sent (delivered via plesk_virtual service)
+Dec  8 15:54:28 host postfix/qmgr[280773]: 6B82DC014C: removed
+Dec  8 15:54:28 host psa-pc-remote[128734]: 3DDCDC0149: py-limit-out: stderr: INFO:__main__:Setting 'X-PPP-Vhost' header to 'lab-mail.test'
+Dec  8 15:54:28 host psa-pc-remote[128734]: 3DDCDC0149: py-limit-out: stderr: PASS
+Dec  8 15:54:28 host psa-pc-remote[128734]: 3DDCDC0149: spf: stderr: PASS
+Dec  8 15:54:28 host psa-pc-remote[128734]: 3DDCDC0149: check-quota: stderr: SKIP
+Dec  8 15:54:28 host dk_sign[280967]: 3DDCDC0149: Authorized user (SMTP_AUTHORIZED=sender@lab-mail.test) -> signing
+Dec  8 15:54:28 host psa-pc-remote[128734]: 3DDCDC0149: dk_sign: stderr: PASS
+Dec  8 15:54:28 host postfix/qmgr[280773]: 3DDCDC0149: from=<sender@lab-mail.test>, size=497, nrcpt=1 (queue active)
+Dec  8 15:54:28 host postfix/smtpd[280857]: disconnect from host.example.test[192.0.2.10] ehlo=1 auth=1 mail=1 rcpt=1 data=1 quit=1 commands=6
+Dec  8 15:54:28 host postfix/smtpd[280866]: connect from host.example.test[192.0.2.10]
+Dec  8 15:54:28 host postfix-local[280968]: 3DDCDC0149: from=<sender@lab-mail.test>, to=<sender@lab-mail.test>, dirname=/var/qmail/mailnames
+Dec  8 15:54:28 host dk_check[280969]: 3DDCDC0149: DKIM verification (d=lab-mail.test, 0-bit key) failed: key DNS query failed
+Dec  8 15:54:28 host postfix-local[280968]: 3DDCDC0149: dk_check: stderr: PASS
+Dec  8 15:54:28 host postfix/smtpd[280866]: A0C58C014C: client=host.example.test[192.0.2.10], sasl_method=CRAM-MD5, sasl_username=sender@lab-mail.test
+Dec  8 15:54:28 host psa-pc-remote[128734]: A0C58C014C: from=<sender@lab-mail.test> to=<sender@lab-mail.test>
+Dec  8 15:54:28 host psa-pc-remote[128734]: A0C58C014C: grey: stderr: SKIP
+Dec  8 15:54:28 host postfix/cleanup[280808]: A0C58C014C: message-id=<user@example.invalid>
+Dec  8 15:54:28 host postfix-local[280956]: CDE4BC014F: arc-sign: stderr: PASS
+Dec  8 15:54:28 host postfix-local[280968]: 3DDCDC0149: dmarc: stderr: PASS
+Dec  8 15:54:28 host dovecot: service=lda, user=sender@lab-mail.test, ip=[]. msgid=<user@example.invalid>: saved mail to INBOX
+Dec  8 15:54:28 host postfix/pipe[280865]: CDE4BC014F: to=<sender@lab-mail.test>, relay=plesk_virtual, delay=1, delays=0.36/0/0/0.64, dsn=2.0.0, status=sent (delivered via plesk_virtual service)
+Dec  8 15:54:28 host postfix/qmgr[280773]: CDE4BC014F: removed
+Dec  8 15:54:28 host psa-pc-remote[128734]: A0C58C014C: py-limit-out: stderr: INFO:__main__:Setting 'X-PPP-Vhost' header to 'lab-mail.test'
+Dec  8 15:54:28 host psa-pc-remote[128734]: A0C58C014C: py-limit-out: stderr: PASS
+Dec  8 15:54:28 host psa-pc-remote[128734]: A0C58C014C: spf: stderr: PASS
+Dec  8 15:54:28 host psa-pc-remote[128734]: A0C58C014C: check-quota: stderr: SKIP
+Dec  8 15:54:28 host dk_sign[280979]: A0C58C014C: Authorized user (SMTP_AUTHORIZED=sender@lab-mail.test) -> signing
+Dec  8 15:54:28 host psa-pc-remote[128734]: A0C58C014C: dk_sign: stderr: PASS
+Dec  8 15:54:29 host postfix/qmgr[280773]: A0C58C014C: from=<sender@lab-mail.test>, size=497, nrcpt=1 (queue active)
+Dec  8 15:54:29 host postfix/smtpd[280866]: disconnect from host.example.test[192.0.2.10] ehlo=1 auth=1 mail=1 rcpt=1 data=1 quit=1 commands=6
+Dec  8 15:54:29 host postfix/smtpd[280857]: connect from host.example.test[192.0.2.10]
+Dec  8 15:54:29 host postfix-local[280980]: A0C58C014C: from=<sender@lab-mail.test>, to=<sender@lab-mail.test>, dirname=/var/qmail/mailnames
+Dec  8 15:54:29 host dk_check[280981]: A0C58C014C: DKIM verification (d=lab-mail.test, 0-bit key) failed: key DNS query failed
+Dec  8 15:54:29 host postfix-local[280980]: A0C58C014C: dk_check: stderr: PASS
+Dec  8 15:54:29 host postfix/smtpd[280857]: 14A52C014F: client=host.example.test[192.0.2.10], sasl_method=CRAM-MD5, sasl_username=sender@lab-mail.test
+Dec  8 15:54:29 host psa-pc-remote[128734]: 14A52C014F: from=<sender@lab-mail.test> to=<sender@lab-mail.test>
+Dec  8 15:54:29 host psa-pc-remote[128734]: 14A52C014F: grey: stderr: SKIP
+Dec  8 15:54:29 host postfix/cleanup[280808]: 14A52C014F: message-id=<user@example.invalid>
+Dec  8 15:54:29 host postfix-local[280968]: 3DDCDC0149: arc-sign: stderr: PASS
+Dec  8 15:54:29 host postfix-local[280980]: A0C58C014C: dmarc: stderr: PASS
+Dec  8 15:54:29 host dovecot: service=lda, user=sender@lab-mail.test, ip=[]. msgid=<user@example.invalid>: saved mail to INBOX
+Dec  8 15:54:29 host postfix/pipe[280876]: 3DDCDC0149: to=<sender@lab-mail.test>, relay=plesk_virtual, delay=0.99, delays=0.36/0/0/0.64, dsn=2.0.0, status=sent (delivered via plesk_virtual service)
+Dec  8 15:54:29 host postfix/qmgr[280773]: 3DDCDC0149: removed
+Dec  8 15:54:29 host psa-pc-remote[128734]: 14A52C014F: py-limit-out: stderr: INFO:__main__:Setting 'X-PPP-Vhost' header to 'lab-mail.test'
+Dec  8 15:54:29 host psa-pc-remote[128734]: 14A52C014F: py-limit-out: stderr: PASS
+Dec  8 15:54:29 host psa-pc-remote[128734]: 14A52C014F: spf: stderr: PASS
+Dec  8 15:54:29 host psa-pc-remote[128734]: 14A52C014F: check-quota: stderr: SKIP
+Dec  8 15:54:29 host dk_sign[280991]: 14A52C014F: Authorized user (SMTP_AUTHORIZED=sender@lab-mail.test) -> signing
+Dec  8 15:54:29 host psa-pc-remote[128734]: 14A52C014F: dk_sign: stderr: PASS
+Dec  8 15:54:29 host postfix/qmgr[280773]: 14A52C014F: from=<sender@lab-mail.test>, size=497, nrcpt=1 (queue active)
+Dec  8 15:54:29 host postfix/smtpd[280857]: disconnect from host.example.test[192.0.2.10] ehlo=1 auth=1 mail=1 rcpt=1 data=1 quit=1 commands=6
+Dec  8 15:54:29 host postfix/smtpd[280866]: connect from host.example.test[192.0.2.10]
+Dec  8 15:54:29 host postfix-local[280992]: 14A52C014F: from=<sender@lab-mail.test>, to=<sender@lab-mail.test>, dirname=/var/qmail/mailnames
+Dec  8 15:54:29 host postfix/smtpd[280866]: 76801C0149: client=host.example.test[192.0.2.10], sasl_method=CRAM-MD5, sasl_username=sender@lab-mail.test
+Dec  8 15:54:29 host psa-pc-remote[128734]: 76801C0149: from=<sender@lab-mail.test> to=<sender@lab-mail.test>
+Dec  8 15:54:29 host dk_check[280993]: 14A52C014F: DKIM verification (d=lab-mail.test, 0-bit key) failed: key DNS query failed
+Dec  8 15:54:29 host postfix-local[280992]: 14A52C014F: dk_check: stderr: PASS
+Dec  8 15:54:29 host psa-pc-remote[128734]: 76801C0149: grey: stderr: SKIP
+Dec  8 15:54:29 host postfix/cleanup[280808]: 76801C0149: message-id=<user@example.invalid>
+Dec  8 15:54:29 host postfix-local[280992]: 14A52C014F: dmarc: stderr: PASS
+Dec  8 15:54:29 host postfix-local[280980]: A0C58C014C: arc-sign: stderr: PASS
+Dec  8 15:54:29 host dovecot: service=lda, user=sender@lab-mail.test, ip=[]. msgid=<user@example.invalid>: saved mail to INBOX
+Dec  8 15:54:29 host postfix/pipe[280907]: A0C58C014C: to=<sender@lab-mail.test>, relay=plesk_virtual, delay=1, delays=0.37/0/0/0.63, dsn=2.0.0, status=sent (delivered via plesk_virtual service)
+Dec  8 15:54:29 host postfix/qmgr[280773]: A0C58C014C: removed
+Dec  8 15:54:29 host psa-pc-remote[128734]: 76801C0149: py-limit-out: stderr: INFO:__main__:Setting 'X-PPP-Vhost' header to 'lab-mail.test'
+Dec  8 15:54:29 host psa-pc-remote[128734]: 76801C0149: py-limit-out: stderr: PASS
+Dec  8 15:54:29 host psa-pc-remote[128734]: 76801C0149: spf: stderr: PASS
+Dec  8 15:54:29 host psa-pc-remote[128734]: 76801C0149: check-quota: stderr: SKIP
+Dec  8 15:54:29 host dk_sign[281003]: 76801C0149: Authorized user (SMTP_AUTHORIZED=sender@lab-mail.test) -> signing
+Dec  8 15:54:29 host psa-pc-remote[128734]: 76801C0149: dk_sign: stderr: PASS
+Dec  8 15:54:29 host postfix/qmgr[280773]: 76801C0149: from=<sender@lab-mail.test>, size=495, nrcpt=1 (queue active)
+Dec  8 15:54:29 host postfix/smtpd[280866]: disconnect from host.example.test[192.0.2.10] ehlo=1 auth=1 mail=1 rcpt=1 data=1 quit=1 commands=6
+Dec  8 15:54:29 host postfix/smtpd[280857]: connect from host.example.test[192.0.2.10]
+Dec  8 15:54:29 host postfix-local[281004]: 76801C0149: from=<sender@lab-mail.test>, to=<sender@lab-mail.test>, dirname=/var/qmail/mailnames
+Dec  8 15:54:29 host dk_check[281005]: 76801C0149: DKIM verification (d=lab-mail.test, 0-bit key) failed: key DNS query failed
+Dec  8 15:54:29 host postfix-local[281004]: 76801C0149: dk_check: stderr: PASS
+Dec  8 15:54:29 host postfix/smtpd[280857]: D7DD6C014C: client=host.example.test[192.0.2.10], sasl_method=CRAM-MD5, sasl_username=sender@lab-mail.test
+Dec  8 15:54:29 host psa-pc-remote[128734]: D7DD6C014C: from=<sender@lab-mail.test> to=<sender@lab-mail.test>
+Dec  8 15:54:29 host psa-pc-remote[128734]: D7DD6C014C: grey: stderr: SKIP
+Dec  8 15:54:29 host postfix/cleanup[280808]: D7DD6C014C: message-id=<user@example.invalid>
+Dec  8 15:54:29 host postfix-local[281004]: 76801C0149: dmarc: stderr: PASS
+Dec  8 15:54:29 host postfix-local[280992]: 14A52C014F: arc-sign: stderr: PASS
+Dec  8 15:54:30 host dovecot: service=lda, user=sender@lab-mail.test, ip=[]. msgid=<user@example.invalid>: saved mail to INBOX
+Dec  8 15:54:30 host postfix/pipe[280865]: 14A52C014F: to=<sender@lab-mail.test>, relay=plesk_virtual, delay=0.98, delays=0.35/0/0/0.63, dsn=2.0.0, status=sent (delivered via plesk_virtual service)
+Dec  8 15:54:30 host postfix/qmgr[280773]: 14A52C014F: removed
+Dec  8 15:54:30 host psa-pc-remote[128734]: D7DD6C014C: py-limit-out: stderr: INFO:__main__:Setting 'X-PPP-Vhost' header to 'lab-mail.test'
+Dec  8 15:54:30 host psa-pc-remote[128734]: D7DD6C014C: py-limit-out: stderr: PASS
+Dec  8 15:54:30 host psa-pc-remote[128734]: D7DD6C014C: spf: stderr: PASS
+Dec  8 15:54:30 host psa-pc-remote[128734]: D7DD6C014C: check-quota: stderr: SKIP
+Dec  8 15:54:30 host dk_sign[281015]: D7DD6C014C: Authorized user (SMTP_AUTHORIZED=sender@lab-mail.test) -> signing
+Dec  8 15:54:30 host psa-pc-remote[128734]: D7DD6C014C: dk_sign: stderr: PASS
+Dec  8 15:54:30 host postfix/qmgr[280773]: D7DD6C014C: from=<sender@lab-mail.test>, size=495, nrcpt=1 (queue active)
+Dec  8 15:54:30 host postfix/smtpd[280857]: disconnect from host.example.test[192.0.2.10] ehlo=1 auth=1 mail=1 rcpt=1 data=1 quit=1 commands=6
+Dec  8 15:54:30 host postfix/smtpd[280866]: connect from host.example.test[192.0.2.10]
+Dec  8 15:54:30 host postfix-local[281016]: D7DD6C014C: from=<sender@lab-mail.test>, to=<sender@lab-mail.test>, dirname=/var/qmail/mailnames
+Dec  8 15:54:30 host dk_check[281017]: D7DD6C014C: DKIM verification (d=lab-mail.test, 0-bit key) failed: key DNS query failed
+Dec  8 15:54:30 host postfix-local[281016]: D7DD6C014C: dk_check: stderr: PASS
+Dec  8 15:54:30 host postfix/smtpd[280866]: 47107C014F: client=host.example.test[192.0.2.10], sasl_method=CRAM-MD5, sasl_username=sender@lab-mail.test
+Dec  8 15:54:30 host psa-pc-remote[128734]: 47107C014F: from=<sender@lab-mail.test> to=<sender@lab-mail.test>
+Dec  8 15:54:30 host psa-pc-remote[128734]: 47107C014F: grey: stderr: SKIP
+Dec  8 15:54:30 host postfix/cleanup[280808]: 47107C014F: message-id=<user@example.invalid>
+Dec  8 15:54:30 host postfix-local[281004]: 76801C0149: arc-sign: stderr: PASS
+Dec  8 15:54:30 host postfix-local[281016]: D7DD6C014C: dmarc: stderr: PASS
+Dec  8 15:54:30 host dovecot: service=lda, user=sender@lab-mail.test, ip=[]. msgid=<user@example.invalid>: saved mail to INBOX
+Dec  8 15:54:30 host postfix/pipe[280876]: 76801C0149: to=<sender@lab-mail.test>, relay=plesk_virtual, delay=0.96, delays=0.35/0/0/0.61, dsn=2.0.0, status=sent (delivered via plesk_virtual service)
+Dec  8 15:54:30 host postfix/qmgr[280773]: 76801C0149: removed
+Dec  8 15:54:30 host psa-pc-remote[128734]: 47107C014F: py-limit-out: stderr: INFO:__main__:Setting 'X-PPP-Vhost' header to 'lab-mail.test'
+Dec  8 15:54:30 host psa-pc-remote[128734]: 47107C014F: py-limit-out: stderr: PASS
+Dec  8 15:54:30 host psa-pc-remote[128734]: 47107C014F: spf: stderr: PASS
+Dec  8 15:54:30 host psa-pc-remote[128734]: 47107C014F: check-quota: stderr: SKIP
+Dec  8 15:54:30 host dk_sign[281028]: 47107C014F: Authorized user (SMTP_AUTHORIZED=sender@lab-mail.test) -> signing
+Dec  8 15:54:30 host psa-pc-remote[128734]: 47107C014F: dk_sign: stderr: PASS
+Dec  8 15:54:30 host postfix/qmgr[280773]: 47107C014F: from=<sender@lab-mail.test>, size=495, nrcpt=1 (queue active)
+Dec  8 15:54:30 host postfix/smtpd[280866]: disconnect from host.example.test[192.0.2.10] ehlo=1 auth=1 mail=1 rcpt=1 data=1 quit=1 commands=6
+Dec  8 15:54:30 host postfix/smtpd[280857]: connect from host.example.test[192.0.2.10]
+Dec  8 15:54:30 host postfix-local[281029]: 47107C014F: from=<sender@lab-mail.test>, to=<sender@lab-mail.test>, dirname=/var/qmail/mailnames
+Dec  8 15:54:30 host dk_check[281030]: 47107C014F: DKIM verification (d=lab-mail.test, 0-bit key) failed: key DNS query failed
+Dec  8 15:54:30 host postfix-local[281029]: 47107C014F: dk_check: stderr: PASS
+Dec  8 15:54:30 host postfix/smtpd[280857]: A95D6C0149: client=host.example.test[192.0.2.10], sasl_method=CRAM-MD5, sasl_username=sender@lab-mail.test
+Dec  8 15:54:30 host psa-pc-remote[128734]: A95D6C0149: from=<sender@lab-mail.test> to=<sender@lab-mail.test>
+Dec  8 15:54:30 host psa-pc-remote[128734]: A95D6C0149: grey: stderr: SKIP
+Dec  8 15:54:30 host postfix/cleanup[280808]: A95D6C0149: message-id=<user@example.invalid>
+Dec  8 15:54:30 host postfix-local[281016]: D7DD6C014C: arc-sign: stderr: PASS
+Dec  8 15:54:30 host postfix-local[281029]: 47107C014F: dmarc: stderr: PASS
+Dec  8 15:54:30 host dovecot: service=lda, user=sender@lab-mail.test, ip=[]. msgid=<user@example.invalid>: saved mail to INBOX
+Dec  8 15:54:30 host postfix/pipe[280907]: D7DD6C014C: to=<sender@lab-mail.test>, relay=plesk_virtual, delay=0.98, delays=0.36/0/0/0.62, dsn=2.0.0, status=sent (delivered via plesk_virtual service)
+Dec  8 15:54:30 host postfix/qmgr[280773]: D7DD6C014C: removed
+Dec  8 15:54:30 host psa-pc-remote[128734]: A95D6C0149: py-limit-out: stderr: INFO:__main__:Setting 'X-PPP-Vhost' header to 'lab-mail.test'
+Dec  8 15:54:30 host psa-pc-remote[128734]: A95D6C0149: py-limit-out: stderr: PASS
+Dec  8 15:54:30 host psa-pc-remote[128734]: A95D6C0149: spf: stderr: PASS
+Dec  8 15:54:30 host psa-pc-remote[128734]: A95D6C0149: check-quota: stderr: SKIP
+Dec  8 15:54:30 host dk_sign[281040]: A95D6C0149: Authorized user (SMTP_AUTHORIZED=sender@lab-mail.test) -> signing
+Dec  8 15:54:30 host psa-pc-remote[128734]: A95D6C0149: dk_sign: stderr: PASS
+Dec  8 15:54:31 host postfix/qmgr[280773]: A95D6C0149: from=<sender@lab-mail.test>, size=495, nrcpt=1 (queue active)
+Dec  8 15:54:31 host postfix/smtpd[280857]: disconnect from host.example.test[192.0.2.10] ehlo=1 auth=1 mail=1 rcpt=1 data=1 quit=1 commands=6
+Dec  8 15:54:31 host postfix/smtpd[280866]: connect from host.example.test[192.0.2.10]
+Dec  8 15:54:31 host postfix-local[281041]: A95D6C0149: from=<sender@lab-mail.test>, to=<sender@lab-mail.test>, dirname=/var/qmail/mailnames
+Dec  8 15:54:31 host dk_check[281042]: A95D6C0149: DKIM verification (d=lab-mail.test, 0-bit key) failed: key DNS query failed
+Dec  8 15:54:31 host postfix-local[281041]: A95D6C0149: dk_check: stderr: PASS
+Dec  8 15:54:31 host postfix/smtpd[280866]: 16C22C0150: client=host.example.test[192.0.2.10], sasl_method=CRAM-MD5, sasl_username=sender@lab-mail.test
+Dec  8 15:54:31 host psa-pc-remote[128734]: 16C22C0150: from=<sender@lab-mail.test> to=<sender@lab-mail.test>
+Dec  8 15:54:31 host psa-pc-remote[128734]: 16C22C0150: grey: stderr: SKIP
+Dec  8 15:54:31 host postfix/cleanup[280808]: 16C22C0150: message-id=<user@example.invalid>
+Dec  8 15:54:31 host postfix-local[281041]: A95D6C0149: dmarc: stderr: PASS
+Dec  8 15:54:31 host postfix-local[281029]: 47107C014F: arc-sign: stderr: PASS
+Dec  8 15:54:31 host dovecot: service=lda, user=sender@lab-mail.test, ip=[]. msgid=<user@example.invalid>: saved mail to INBOX
+Dec  8 15:54:31 host postfix/pipe[280865]: 47107C014F: to=<sender@lab-mail.test>, relay=plesk_virtual, delay=0.97, delays=0.35/0/0/0.62, dsn=2.0.0, status=sent (delivered via plesk_virtual service)
+Dec  8 15:54:31 host postfix/qmgr[280773]: 47107C014F: removed
+Dec  8 15:54:31 host psa-pc-remote[128734]: 16C22C0150: py-limit-out: stderr: INFO:__main__:Setting 'X-PPP-Vhost' header to 'lab-mail.test'
+Dec  8 15:54:31 host psa-pc-remote[128734]: 16C22C0150: py-limit-out: stderr: PASS
+Dec  8 15:54:31 host psa-pc-remote[128734]: 16C22C0150: spf: stderr: PASS
+Dec  8 15:54:31 host psa-pc-remote[128734]: 16C22C0150: check-quota: stderr: SKIP
+Dec  8 15:54:31 host dk_sign[281052]: 16C22C0150: Authorized user (SMTP_AUTHORIZED=sender@lab-mail.test) -> signing
+Dec  8 15:54:31 host psa-pc-remote[128734]: 16C22C0150: dk_sign: stderr: PASS
+Dec  8 15:54:31 host postfix/qmgr[280773]: 16C22C0150: from=<sender@lab-mail.test>, size=495, nrcpt=1 (queue active)
+Dec  8 15:54:31 host postfix/smtpd[280866]: disconnect from host.example.test[192.0.2.10] ehlo=1 auth=1 mail=1 rcpt=1 data=1 quit=1 commands=6
+Dec  8 15:54:31 host postfix-local[281053]: 16C22C0150: from=<sender@lab-mail.test>, to=<sender@lab-mail.test>, dirname=/var/qmail/mailnames
+Dec  8 15:54:31 host dk_check[281054]: 16C22C0150: DKIM verification (d=lab-mail.test, 0-bit key) failed: key DNS query failed
+Dec  8 15:54:31 host postfix-local[281053]: 16C22C0150: dk_check: stderr: PASS
+Dec  8 15:54:31 host postfix-local[281041]: A95D6C0149: arc-sign: stderr: PASS
+Dec  8 15:54:31 host postfix-local[281053]: 16C22C0150: dmarc: stderr: PASS
+Dec  8 15:54:31 host dovecot: service=lda, user=sender@lab-mail.test, ip=[]. msgid=<user@example.invalid>: saved mail to INBOX
+Dec  8 15:54:31 host postfix/pipe[280876]: A95D6C0149: to=<sender@lab-mail.test>, relay=plesk_virtual, delay=0.96, delays=0.35/0/0/0.61, dsn=2.0.0, status=sent (delivered via plesk_virtual service)
+Dec  8 15:54:31 host postfix/qmgr[280773]: A95D6C0149: removed
+Dec  8 15:54:31 host postfix-local[281053]: 16C22C0150: arc-sign: stderr: PASS
+Dec  8 15:54:32 host dovecot: service=lda, user=sender@lab-mail.test, ip=[]. msgid=<user@example.invalid>: saved mail to INBOX
+Dec  8 15:54:32 host postfix/pipe[280907]: 16C22C0150: to=<sender@lab-mail.test>, relay=plesk_virtual, delay=0.98, delays=0.35/0/0/0.63, dsn=2.0.0, status=sent (delivered via plesk_virtual service)
+Dec  8 15:54:32 host postfix/qmgr[280773]: 16C22C0150: removed
+Dec  8 15:54:49 host postfix/smtpd[280857]: connect from host.example.test[192.0.2.10]
+Dec  8 15:54:49 host postfix/smtpd[280857]: B98D1C0143: client=host.example.test[192.0.2.10], sasl_method=CRAM-MD5, sasl_username=sender@lab-mail.test
+Dec  8 15:54:49 host psa-pc-remote[128734]: B98D1C0143: from=<sender@lab-mail.test> to=<sender@lab-mail.test>
+Dec  8 15:54:49 host psa-pc-remote[128734]: B98D1C0143: grey: stderr: SKIP
+Dec  8 15:54:49 host postfix/cleanup[280808]: B98D1C0143: message-id=<user@example.invalid>
+Dec  8 15:54:50 host psa-pc-remote[128734]: B98D1C0143: py-limit-out: stderr: INFO:__main__:REJECT message as outgoing mail rate limits are exceeded
+Dec  8 15:54:50 host psa-pc-remote[128734]: B98D1C0143: py-limit-out: stderr: DATA REPLY:554:5.7.0 Your message could not be sent. The limit on the number of allowed outgoing messages was exceeded. Try again later.
+Dec  8 15:54:50 host psa-pc-remote[128734]: B98D1C0143: py-limit-out: stderr: REJECT
+Dec  8 15:54:50 host postfix/cleanup[280808]: B98D1C0143: milter-reject: END-OF-MESSAGE from host.example.test[192.0.2.10]: 5.7.0 Your message could not be sent. The limit on the number of allowed outgoing messages was exceeded. Try again later.; from=<sender@lab-mail.test> to=<sender@lab-mail.test> proto=ESMTP helo=<host.example.test>
+Dec  8 15:54:50 host postfix/smtpd[280857]: disconnect from host.example.test[192.0.2.10] ehlo=1 auth=1 mail=1 rcpt=1 data=0/1 rset=1 quit=1 commands=6/7
+Dec  8 15:54:50 host postfix/smtpd[280866]: connect from host.example.test[192.0.2.10]
+Dec  8 15:54:50 host postfix/smtpd[280866]: 150CBC0143: client=host.example.test[192.0.2.10], sasl_method=CRAM-MD5, sasl_username=sender@lab-mail.test
+Dec  8 15:54:50 host psa-pc-remote[128734]: 150CBC0143: from=<sender@lab-mail.test> to=<sender@lab-mail.test>
+Dec  8 15:54:50 host psa-pc-remote[128734]: 150CBC0143: grey: stderr: SKIP
+Dec  8 15:54:50 host postfix/cleanup[280808]: 150CBC0143: message-id=<user@example.invalid>
+Dec  8 15:54:50 host psa-pc-remote[128734]: 150CBC0143: py-limit-out: stderr: INFO:__main__:REJECT message as outgoing mail rate limits are exceeded
+Dec  8 15:54:50 host psa-pc-remote[128734]: 150CBC0143: py-limit-out: stderr: DATA REPLY:554:5.7.0 Your message could not be sent. The limit on the number of allowed outgoing messages was exceeded. Try again later.
+Dec  8 15:54:50 host psa-pc-remote[128734]: 150CBC0143: py-limit-out: stderr: REJECT
+Dec  8 15:54:50 host postfix/cleanup[280808]: 150CBC0143: milter-reject: END-OF-MESSAGE from host.example.test[192.0.2.10]: 5.7.0 Your message could not be sent. The limit on the number of allowed outgoing messages was exceeded. Try again later.; from=<sender@lab-mail.test> to=<sender@lab-mail.test> proto=ESMTP helo=<host.example.test>
+Dec  8 15:54:50 host postfix/smtpd[280866]: disconnect from host.example.test[192.0.2.10] ehlo=1 auth=1 mail=1 rcpt=1 data=0/1 rset=1 quit=1 commands=6/7
+Dec  8 15:54:50 host postfix/smtpd[280857]: connect from host.example.test[192.0.2.10]
+Dec  8 15:54:50 host postfix/smtpd[280857]: 64703C0143: client=host.example.test[192.0.2.10], sasl_method=CRAM-MD5, sasl_username=sender@lab-mail.test
+Dec  8 15:54:50 host psa-pc-remote[128734]: 64703C0143: from=<sender@lab-mail.test> to=<sender@lab-mail.test>
+Dec  8 15:54:50 host psa-pc-remote[128734]: 64703C0143: grey: stderr: SKIP
+Dec  8 15:54:50 host postfix/cleanup[280808]: 64703C0143: message-id=<user@example.invalid>
+Dec  8 15:54:50 host psa-pc-remote[128734]: 64703C0143: py-limit-out: stderr: INFO:__main__:REJECT message as outgoing mail rate limits are exceeded
+Dec  8 15:54:50 host psa-pc-remote[128734]: 64703C0143: py-limit-out: stderr: DATA REPLY:554:5.7.0 Your message could not be sent. The limit on the number of allowed outgoing messages was exceeded. Try again later.
+Dec  8 15:54:50 host psa-pc-remote[128734]: 64703C0143: py-limit-out: stderr: REJECT
+Dec  8 15:54:50 host postfix/cleanup[280808]: 64703C0143: milter-reject: END-OF-MESSAGE from host.example.test[192.0.2.10]: 5.7.0 Your message could not be sent. The limit on the number of allowed outgoing messages was exceeded. Try again later.; from=<sender@lab-mail.test> to=<sender@lab-mail.test> proto=ESMTP helo=<host.example.test>
+Dec  8 15:54:50 host postfix/smtpd[280857]: disconnect from host.example.test[192.0.2.10] ehlo=1 auth=1 mail=1 rcpt=1 data=0/1 rset=1 quit=1 commands=6/7
+Dec  8 15:54:50 host postfix/smtpd[280866]: connect from host.example.test[192.0.2.10]
+Dec  8 15:54:50 host postfix/smtpd[280866]: B2C32C0143: client=host.example.test[192.0.2.10], sasl_method=CRAM-MD5, sasl_username=sender@lab-mail.test
+Dec  8 15:54:50 host psa-pc-remote[128734]: B2C32C0143: from=<sender@lab-mail.test> to=<sender@lab-mail.test>
+Dec  8 15:54:50 host psa-pc-remote[128734]: B2C32C0143: grey: stderr: SKIP
+Dec  8 15:54:50 host postfix/cleanup[280808]: B2C32C0143: message-id=<user@example.invalid>
+Dec  8 15:54:50 host psa-pc-remote[128734]: B2C32C0143: py-limit-out: stderr: INFO:__main__:REJECT message as outgoing mail rate limits are exceeded
+Dec  8 15:54:50 host psa-pc-remote[128734]: B2C32C0143: py-limit-out: stderr: DATA REPLY:554:5.7.0 Your message could not be sent. The limit on the number of allowed outgoing messages was exceeded. Try again later.
+Dec  8 15:54:50 host psa-pc-remote[128734]: B2C32C0143: py-limit-out: stderr: REJECT
+Dec  8 15:54:51 host postfix/cleanup[280808]: B2C32C0143: milter-reject: END-OF-MESSAGE from host.example.test[192.0.2.10]: 5.7.0 Your message could not be sent. The limit on the number of allowed outgoing messages was exceeded. Try again later.; from=<sender@lab-mail.test> to=<sender@lab-mail.test> proto=ESMTP helo=<host.example.test>
+Dec  8 15:54:51 host postfix/smtpd[280866]: disconnect from host.example.test[192.0.2.10] ehlo=1 auth=1 mail=1 rcpt=1 data=0/1 rset=1 quit=1 commands=6/7
+Dec  8 15:54:51 host postfix/smtpd[280857]: connect from host.example.test[192.0.2.10]
+Dec  8 15:54:51 host postfix/smtpd[280857]: 0D808C0143: client=host.example.test[192.0.2.10], sasl_method=CRAM-MD5, sasl_username=sender@lab-mail.test
+Dec  8 15:54:51 host psa-pc-remote[128734]: 0D808C0143: from=<sender@lab-mail.test> to=<sender@lab-mail.test>
+Dec  8 15:54:51 host psa-pc-remote[128734]: 0D808C0143: grey: stderr: SKIP
+Dec  8 15:54:51 host postfix/cleanup[280808]: 0D808C0143: message-id=<user@example.invalid>
+Dec  8 15:54:51 host psa-pc-remote[128734]: 0D808C0143: py-limit-out: stderr: INFO:__main__:REJECT message as outgoing mail rate limits are exceeded
+Dec  8 15:54:51 host psa-pc-remote[128734]: 0D808C0143: py-limit-out: stderr: DATA REPLY:554:5.7.0 Your message could not be sent. The limit on the number of allowed outgoing messages was exceeded. Try again later.
+Dec  8 15:54:51 host psa-pc-remote[128734]: 0D808C0143: py-limit-out: stderr: REJECT
+Dec  8 15:54:51 host postfix/cleanup[280808]: 0D808C0143: milter-reject: END-OF-MESSAGE from host.example.test[192.0.2.10]: 5.7.0 Your message could not be sent. The limit on the number of allowed outgoing messages was exceeded. Try again later.; from=<sender@lab-mail.test> to=<sender@lab-mail.test> proto=ESMTP helo=<host.example.test>
+Dec  8 15:54:51 host postfix/smtpd[280857]: disconnect from host.example.test[192.0.2.10] ehlo=1 auth=1 mail=1 rcpt=1 data=0/1 rset=1 quit=1 commands=6/7
+Dec  8 15:54:51 host postfix/smtpd[280866]: connect from host.example.test[192.0.2.10]
+Dec  8 15:54:51 host postfix/smtpd[280866]: 5CAD3C0143: client=host.example.test[192.0.2.10], sasl_method=CRAM-MD5, sasl_username=sender@lab-mail.test
+Dec  8 15:54:51 host psa-pc-remote[128734]: 5CAD3C0143: from=<sender@lab-mail.test> to=<sender@lab-mail.test>
+Dec  8 15:54:51 host psa-pc-remote[128734]: 5CAD3C0143: grey: stderr: SKIP
+Dec  8 15:54:51 host postfix/cleanup[280808]: 5CAD3C0143: message-id=<user@example.invalid>
+Dec  8 15:54:51 host psa-pc-remote[128734]: 5CAD3C0143: py-limit-out: stderr: INFO:__main__:REJECT message as outgoing mail rate limits are exceeded
+Dec  8 15:54:51 host psa-pc-remote[128734]: 5CAD3C0143: py-limit-out: stderr: DATA REPLY:554:5.7.0 Your message could not be sent. The limit on the number of allowed outgoing messages was exceeded. Try again later.
+Dec  8 15:54:51 host psa-pc-remote[128734]: 5CAD3C0143: py-limit-out: stderr: REJECT
+Dec  8 15:54:51 host postfix/cleanup[280808]: 5CAD3C0143: milter-reject: END-OF-MESSAGE from host.example.test[192.0.2.10]: 5.7.0 Your message could not be sent. The limit on the number of allowed outgoing messages was exceeded. Try again later.; from=<sender@lab-mail.test> to=<sender@lab-mail.test> proto=ESMTP helo=<host.example.test>
+Dec  8 15:54:51 host postfix/smtpd[280866]: disconnect from host.example.test[192.0.2.10] ehlo=1 auth=1 mail=1 rcpt=1 data=0/1 rset=1 quit=1 commands=6/7
+Dec  8 15:54:51 host postfix/smtpd[280857]: connect from host.example.test[192.0.2.10]
+Dec  8 15:54:51 host postfix/smtpd[280857]: AD0D5C0143: client=host.example.test[192.0.2.10], sasl_method=CRAM-MD5, sasl_username=sender@lab-mail.test
+Dec  8 15:54:51 host psa-pc-remote[128734]: AD0D5C0143: from=<sender@lab-mail.test> to=<sender@lab-mail.test>
+Dec  8 15:54:51 host psa-pc-remote[128734]: AD0D5C0143: grey: stderr: SKIP
+Dec  8 15:54:51 host postfix/cleanup[280808]: AD0D5C0143: message-id=<user@example.invalid>
+Dec  8 15:54:51 host psa-pc-remote[128734]: AD0D5C0143: py-limit-out: stderr: INFO:__main__:REJECT message as outgoing mail rate limits are exceeded
+Dec  8 15:54:51 host psa-pc-remote[128734]: AD0D5C0143: py-limit-out: stderr: DATA REPLY:554:5.7.0 Your message could not be sent. The limit on the number of allowed outgoing messages was exceeded. Try again later.
+Dec  8 15:54:51 host psa-pc-remote[128734]: AD0D5C0143: py-limit-out: stderr: REJECT
+Dec  8 15:54:51 host postfix/cleanup[280808]: AD0D5C0143: milter-reject: END-OF-MESSAGE from host.example.test[192.0.2.10]: 5.7.0 Your message could not be sent. The limit on the number of allowed outgoing messages was exceeded. Try again later.; from=<sender@lab-mail.test> to=<sender@lab-mail.test> proto=ESMTP helo=<host.example.test>
+Dec  8 15:54:51 host postfix/smtpd[280857]: disconnect from host.example.test[192.0.2.10] ehlo=1 auth=1 mail=1 rcpt=1 data=0/1 rset=1 quit=1 commands=6/7
+Dec  8 15:54:51 host postfix/smtpd[280866]: connect from host.example.test[192.0.2.10]
+Dec  8 15:54:52 host postfix/smtpd[280866]: 07AE4C0143: client=host.example.test[192.0.2.10], sasl_method=CRAM-MD5, sasl_username=sender@lab-mail.test
+Dec  8 15:54:52 host psa-pc-remote[128734]: 07AE4C0143: from=<sender@lab-mail.test> to=<sender@lab-mail.test>
+Dec  8 15:54:52 host psa-pc-remote[128734]: 07AE4C0143: grey: stderr: SKIP
+Dec  8 15:54:52 host postfix/cleanup[280808]: 07AE4C0143: message-id=<user@example.invalid>
+Dec  8 15:54:52 host psa-pc-remote[128734]: 07AE4C0143: py-limit-out: stderr: INFO:__main__:REJECT message as outgoing mail rate limits are exceeded
+Dec  8 15:54:52 host psa-pc-remote[128734]: 07AE4C0143: py-limit-out: stderr: DATA REPLY:554:5.7.0 Your message could not be sent. The limit on the number of allowed outgoing messages was exceeded. Try again later.
+Dec  8 15:54:52 host psa-pc-remote[128734]: 07AE4C0143: py-limit-out: stderr: REJECT
+Dec  8 15:54:52 host postfix/cleanup[280808]: 07AE4C0143: milter-reject: END-OF-MESSAGE from host.example.test[192.0.2.10]: 5.7.0 Your message could not be sent. The limit on the number of allowed outgoing messages was exceeded. Try again later.; from=<sender@lab-mail.test> to=<sender@lab-mail.test> proto=ESMTP helo=<host.example.test>
+Dec  8 15:54:52 host postfix/smtpd[280866]: disconnect from host.example.test[192.0.2.10] ehlo=1 auth=1 mail=1 rcpt=1 data=0/1 rset=1 quit=1 commands=6/7
+Dec  8 15:54:52 host postfix/smtpd[280857]: connect from host.example.test[192.0.2.10]
+Dec  8 15:54:52 host postfix/smtpd[280857]: 56FEAC0143: client=host.example.test[192.0.2.10], sasl_method=CRAM-MD5, sasl_username=sender@lab-mail.test
+Dec  8 15:54:52 host psa-pc-remote[128734]: 56FEAC0143: from=<sender@lab-mail.test> to=<sender@lab-mail.test>
+Dec  8 15:54:52 host psa-pc-remote[128734]: 56FEAC0143: grey: stderr: SKIP
+Dec  8 15:54:52 host postfix/cleanup[280808]: 56FEAC0143: message-id=<user@example.invalid>
+Dec  8 15:54:52 host psa-pc-remote[128734]: 56FEAC0143: py-limit-out: stderr: INFO:__main__:REJECT message as outgoing mail rate limits are exceeded
+Dec  8 15:54:52 host psa-pc-remote[128734]: 56FEAC0143: py-limit-out: stderr: DATA REPLY:554:5.7.0 Your message could not be sent. The limit on the number of allowed outgoing messages was exceeded. Try again later.
+Dec  8 15:54:52 host psa-pc-remote[128734]: 56FEAC0143: py-limit-out: stderr: REJECT
+Dec  8 15:54:52 host postfix/cleanup[280808]: 56FEAC0143: milter-reject: END-OF-MESSAGE from host.example.test[192.0.2.10]: 5.7.0 Your message could not be sent. The limit on the number of allowed outgoing messages was exceeded. Try again later.; from=<sender@lab-mail.test> to=<sender@lab-mail.test> proto=ESMTP helo=<host.example.test>
+Dec  8 15:54:52 host postfix/smtpd[280857]: disconnect from host.example.test[192.0.2.10] ehlo=1 auth=1 mail=1 rcpt=1 data=0/1 rset=1 quit=1 commands=6/7
+Dec  8 15:54:52 host postfix/smtpd[280866]: connect from host.example.test[192.0.2.10]
+Dec  8 15:54:52 host postfix/smtpd[280866]: A61A9C0143: client=host.example.test[192.0.2.10], sasl_method=CRAM-MD5, sasl_username=sender@lab-mail.test
+Dec  8 15:54:52 host psa-pc-remote[128734]: A61A9C0143: from=<sender@lab-mail.test> to=<sender@lab-mail.test>
+Dec  8 15:54:52 host psa-pc-remote[128734]: A61A9C0143: grey: stderr: SKIP
+Dec  8 15:54:52 host postfix/cleanup[280808]: A61A9C0143: message-id=<user@example.invalid>
+Dec  8 15:54:52 host psa-pc-remote[128734]: A61A9C0143: py-limit-out: stderr: INFO:__main__:REJECT message as outgoing mail rate limits are exceeded
+Dec  8 15:54:52 host psa-pc-remote[128734]: A61A9C0143: py-limit-out: stderr: DATA REPLY:554:5.7.0 Your message could not be sent. The limit on the number of allowed outgoing messages was exceeded. Try again later.
+Dec  8 15:54:52 host psa-pc-remote[128734]: A61A9C0143: py-limit-out: stderr: REJECT
+Dec  8 15:54:52 host postfix/cleanup[280808]: A61A9C0143: milter-reject: END-OF-MESSAGE from host.example.test[192.0.2.10]: 5.7.0 Your message could not be sent. The limit on the number of allowed outgoing messages was exceeded. Try again later.; from=<sender@lab-mail.test> to=<sender@lab-mail.test> proto=ESMTP helo=<host.example.test>
+Dec  8 15:54:52 host postfix/smtpd[280866]: disconnect from host.example.test[192.0.2.10] ehlo=1 auth=1 mail=1 rcpt=1 data=0/1 rset=1 quit=1 commands=6/7
+Dec  8 15:54:52 host postfix/smtpd[280857]: connect from host.example.test[192.0.2.10]
+Dec  8 15:54:53 host postfix/smtpd[280857]: 020F3C0143: client=host.example.test[192.0.2.10], sasl_method=CRAM-MD5, sasl_username=sender@lab-mail.test
+Dec  8 15:54:53 host psa-pc-remote[128734]: 020F3C0143: from=<sender@lab-mail.test> to=<sender@lab-mail.test>
+Dec  8 15:54:53 host psa-pc-remote[128734]: 020F3C0143: grey: stderr: SKIP
+Dec  8 15:54:53 host postfix/cleanup[280808]: 020F3C0143: message-id=<user@example.invalid>
+Dec  8 15:54:53 host psa-pc-remote[128734]: 020F3C0143: py-limit-out: stderr: INFO:__main__:REJECT message as outgoing mail rate limits are exceeded
+Dec  8 15:54:53 host psa-pc-remote[128734]: 020F3C0143: py-limit-out: stderr: DATA REPLY:554:5.7.0 Your message could not be sent. The limit on the number of allowed outgoing messages was exceeded. Try again later.
+Dec  8 15:54:53 host psa-pc-remote[128734]: 020F3C0143: py-limit-out: stderr: REJECT
+Dec  8 15:54:53 host postfix/cleanup[280808]: 020F3C0143: milter-reject: END-OF-MESSAGE from host.example.test[192.0.2.10]: 5.7.0 Your message could not be sent. The limit on the number of allowed outgoing messages was exceeded. Try again later.; from=<sender@lab-mail.test> to=<sender@lab-mail.test> proto=ESMTP helo=<host.example.test>
+Dec  8 15:54:53 host postfix/smtpd[280857]: disconnect from host.example.test[192.0.2.10] ehlo=1 auth=1 mail=1 rcpt=1 data=0/1 rset=1 quit=1 commands=6/7
+Dec  8 15:54:53 host postfix/smtpd[280866]: connect from host.example.test[192.0.2.10]
+Dec  8 15:54:53 host postfix/smtpd[280866]: 529CBC0143: client=host.example.test[192.0.2.10], sasl_method=CRAM-MD5, sasl_username=sender@lab-mail.test
+Dec  8 15:54:53 host psa-pc-remote[128734]: 529CBC0143: from=<sender@lab-mail.test> to=<sender@lab-mail.test>
+Dec  8 15:54:53 host psa-pc-remote[128734]: 529CBC0143: grey: stderr: SKIP
+Dec  8 15:54:53 host postfix/cleanup[280808]: 529CBC0143: message-id=<user@example.invalid>
+Dec  8 15:54:53 host psa-pc-remote[128734]: 529CBC0143: py-limit-out: stderr: INFO:__main__:REJECT message as outgoing mail rate limits are exceeded
+Dec  8 15:54:53 host psa-pc-remote[128734]: 529CBC0143: py-limit-out: stderr: DATA REPLY:554:5.7.0 Your message could not be sent. The limit on the number of allowed outgoing messages was exceeded. Try again later.
+Dec  8 15:54:53 host psa-pc-remote[128734]: 529CBC0143: py-limit-out: stderr: REJECT
+Dec  8 15:54:53 host postfix/cleanup[280808]: 529CBC0143: milter-reject: END-OF-MESSAGE from host.example.test[192.0.2.10]: 5.7.0 Your message could not be sent. The limit on the number of allowed outgoing messages was exceeded. Try again later.; from=<sender@lab-mail.test> to=<sender@lab-mail.test> proto=ESMTP helo=<host.example.test>
+Dec  8 15:54:53 host postfix/smtpd[280866]: disconnect from host.example.test[192.0.2.10] ehlo=1 auth=1 mail=1 rcpt=1 data=0/1 rset=1 quit=1 commands=6/7
+Dec  8 15:54:53 host postfix/smtpd[280857]: connect from host.example.test[192.0.2.10]
+Dec  8 15:54:53 host postfix/smtpd[280857]: A0B17C0143: client=host.example.test[192.0.2.10], sasl_method=CRAM-MD5, sasl_username=sender@lab-mail.test
+Dec  8 15:54:53 host psa-pc-remote[128734]: A0B17C0143: from=<sender@lab-mail.test> to=<sender@lab-mail.test>
+Dec  8 15:54:53 host psa-pc-remote[128734]: A0B17C0143: grey: stderr: SKIP
+Dec  8 15:54:53 host postfix/cleanup[280808]: A0B17C0143: message-id=<user@example.invalid>
+Dec  8 15:54:53 host psa-pc-remote[128734]: A0B17C0143: py-limit-out: stderr: INFO:__main__:REJECT message as outgoing mail rate limits are exceeded
+Dec  8 15:54:53 host psa-pc-remote[128734]: A0B17C0143: py-limit-out: stderr: DATA REPLY:554:5.7.0 Your message could not be sent. The limit on the number of allowed outgoing messages was exceeded. Try again later.
+Dec  8 15:54:53 host psa-pc-remote[128734]: A0B17C0143: py-limit-out: stderr: REJECT
+Dec  8 15:54:53 host postfix/cleanup[280808]: A0B17C0143: milter-reject: END-OF-MESSAGE from host.example.test[192.0.2.10]: 5.7.0 Your message could not be sent. The limit on the number of allowed outgoing messages was exceeded. Try again later.; from=<sender@lab-mail.test> to=<sender@lab-mail.test> proto=ESMTP helo=<host.example.test>
+Dec  8 15:54:53 host postfix/smtpd[280857]: disconnect from host.example.test[192.0.2.10] ehlo=1 auth=1 mail=1 rcpt=1 data=0/1 rset=1 quit=1 commands=6/7
+Dec  8 15:54:53 host postfix/smtpd[280866]: connect from host.example.test[192.0.2.10]
+Dec  8 15:54:53 host postfix/smtpd[280866]: EF8CEC0143: client=host.example.test[192.0.2.10], sasl_method=CRAM-MD5, sasl_username=sender@lab-mail.test
+Dec  8 15:54:53 host psa-pc-remote[128734]: EF8CEC0143: from=<sender@lab-mail.test> to=<sender@lab-mail.test>
+Dec  8 15:54:53 host psa-pc-remote[128734]: EF8CEC0143: grey: stderr: SKIP
+Dec  8 15:54:53 host postfix/cleanup[280808]: EF8CEC0143: message-id=<user@example.invalid>
+Dec  8 15:54:54 host psa-pc-remote[128734]: EF8CEC0143: py-limit-out: stderr: INFO:__main__:REJECT message as outgoing mail rate limits are exceeded
+Dec  8 15:54:54 host psa-pc-remote[128734]: EF8CEC0143: py-limit-out: stderr: DATA REPLY:554:5.7.0 Your message could not be sent. The limit on the number of allowed outgoing messages was exceeded. Try again later.
+Dec  8 15:54:54 host psa-pc-remote[128734]: EF8CEC0143: py-limit-out: stderr: REJECT
+Dec  8 15:54:54 host postfix/cleanup[280808]: EF8CEC0143: milter-reject: END-OF-MESSAGE from host.example.test[192.0.2.10]: 5.7.0 Your message could not be sent. The limit on the number of allowed outgoing messages was exceeded. Try again later.; from=<sender@lab-mail.test> to=<sender@lab-mail.test> proto=ESMTP helo=<host.example.test>
+Dec  8 15:54:54 host postfix/smtpd[280866]: disconnect from host.example.test[192.0.2.10] ehlo=1 auth=1 mail=1 rcpt=1 data=0/1 rset=1 quit=1 commands=6/7
+Dec  8 15:54:54 host postfix/smtpd[280857]: connect from host.example.test[192.0.2.10]
+Dec  8 15:54:54 host postfix/smtpd[280857]: 4A11CC0143: client=host.example.test[192.0.2.10], sasl_method=CRAM-MD5, sasl_username=sender@lab-mail.test
+Dec  8 15:54:54 host psa-pc-remote[128734]: 4A11CC0143: from=<sender@lab-mail.test> to=<sender@lab-mail.test>
+Dec  8 15:54:54 host psa-pc-remote[128734]: 4A11CC0143: grey: stderr: SKIP
+Dec  8 15:54:54 host postfix/cleanup[280808]: 4A11CC0143: message-id=<user@example.invalid>
+Dec  8 15:54:54 host psa-pc-remote[128734]: 4A11CC0143: py-limit-out: stderr: INFO:__main__:REJECT message as outgoing mail rate limits are exceeded
+Dec  8 15:54:54 host psa-pc-remote[128734]: 4A11CC0143: py-limit-out: stderr: DATA REPLY:554:5.7.0 Your message could not be sent. The limit on the number of allowed outgoing messages was exceeded. Try again later.
+Dec  8 15:54:54 host psa-pc-remote[128734]: 4A11CC0143: py-limit-out: stderr: REJECT
+Dec  8 15:54:54 host postfix/cleanup[280808]: 4A11CC0143: milter-reject: END-OF-MESSAGE from host.example.test[192.0.2.10]: 5.7.0 Your message could not be sent. The limit on the number of allowed outgoing messages was exceeded. Try again later.; from=<sender@lab-mail.test> to=<sender@lab-mail.test> proto=ESMTP helo=<host.example.test>
+Dec  8 15:54:54 host postfix/smtpd[280857]: disconnect from host.example.test[192.0.2.10] ehlo=1 auth=1 mail=1 rcpt=1 data=0/1 rset=1 quit=1 commands=6/7
+Dec  8 15:58:14 host postfix/anvil[280804]: statistics: max connection rate 30/60s for (smtps:192.0.2.10) at Dec  8 15:54:54
+Dec  8 15:58:14 host postfix/anvil[280804]: statistics: max connection count 1 for (smtp:192.0.2.10) at Dec  8 15:54:15
+Dec  8 15:58:14 host postfix/anvil[280804]: statistics: max cache size 2 at Dec  8 15:54:25
+Dec  8 15:59:11 host postfix/qmgr[280773]: 435ACCAC96: from=<a@lab-mail.test>, size=1020, nrcpt=1 (queue active)
+Dec  8 15:59:41 host postfix/smtp[284067]: connect to 192.0.2.1[192.0.2.1]:25: Connection timed out
+Dec  8 15:59:41 host postfix/smtp[284067]: 435ACCAC96: to=<x@[192.0.2.1]>, relay=none, delay=3105, delays=3075/0.03/30/0, dsn=4.4.1, status=deferred (connect to 192.0.2.1[192.0.2.1]:25: Connection timed out)
+Dec  8 16:20:02 host plesk-sendmail[291956]: S291956: from=<user@example.invalid> to=<=?UTF-8?Q?mohamrd=20brzg?= <user@example.invalid>>
+Dec  8 16:20:02 host plesk-sendmail[291956]: S291956: uid=999 username=psaadm ppid=291954
+Dec  8 16:20:02 host plesk-sendmail[291956]: S291956: cwd=/root
+Dec  8 16:20:02 host plesk-sendmail[291956]: S291956: cmdline=sh -c -- /usr/sbin/sendmail -t -i 'user@example.invalid' 
+Dec  8 16:20:02 host plesk-sendmail[291958]: S291956: add-from: stderr: SKIP
+Dec  8 16:20:02 host plesk-sendmail[291958]: S291956: py-limit-out: stderr: INFO:__main__:Setting 'X-PPP-Vhost' header to 'host.example.test'
+Dec  8 16:20:02 host plesk-sendmail[291958]: S291956: py-limit-out: stderr: PASS
+Dec  8 16:20:02 host plesk-sendmail[291958]: S291956: check-quota: stderr: SKIP
+Dec  8 16:20:02 host postfix/pickup[280772]: 84508C0172: uid=999 from=<user@example.invalid>
+Dec  8 16:20:02 host postfix/cleanup[291978]: 84508C0172: message-id=<user@example.invalid>
+Dec  8 16:20:02 host postfix/qmgr[280773]: 84508C0172: from=<user@example.invalid>, size=12145, nrcpt=1 (queue active)
+Dec  8 16:20:09 host postfix/smtp[291982]: 84508C0172: to=<user@example.invalid>, relay=mx02.mail.icloud.com[203.0.113.1]:25, delay=6.7, delays=0.03/0.02/1.5/5.2, dsn=5.7.1, status=bounced (host mx02.mail.icloud.com[203.0.113.1] said: 554 5.7.1 [HME1] This message was blocked for failing both SPF and DKIM authentication checks. See https://support.apple.com/en-us/HT204137 for mailing best practices. Txn ID 3f892670-6411-424c-9eeb-ac539a5c0c47 (in reply to end of DATA command))
+Dec  8 16:20:09 host postfix/cleanup[291978]: 474EBC0175: message-id=<user@example.invalid>
+Dec  8 16:20:09 host postfix/bounce[292004]: 84508C0172: sender non-delivery notification: 474EBC0175
+Dec  8 16:20:09 host postfix/qmgr[280773]: 474EBC0175: from=<>, size=14883, nrcpt=1 (queue active)
+Dec  8 16:20:09 host postfix/qmgr[280773]: 84508C0172: removed
+Dec  8 16:20:14 host postfix/smtp[291982]: 474EBC0175: to=<user@example.invalid>, relay=mx02.mail.icloud.com[203.0.113.1]:25, delay=5.6, delays=0.01/0/1.4/4.2, dsn=5.7.1, status=bounced (host mx02.mail.icloud.com[203.0.113.1] said: 554 5.7.1 [HM08] Message rejected due to local policy. Please visit https://support.apple.com/en-us/HT204137. Txn ID abc74b40-4338-4481-b679-b1a82631e483 (in reply to end of DATA command))
+Dec  8 16:20:14 host postfix/qmgr[280773]: 474EBC0175: removed
+Dec  8 16:54:11 host postfix/qmgr[280773]: 435ACCAC96: from=<a@lab-mail.test>, size=1020, nrcpt=1 (queue active)
+Dec  8 16:54:41 host postfix/smtp[292860]: connect to 192.0.2.1[192.0.2.1]:25: Connection timed out
+Dec  8 16:54:41 host postfix/smtp[292860]: 435ACCAC96: to=<x@[192.0.2.1]>, relay=none, delay=6406, delays=6376/0.02/30/0, dsn=4.4.1, status=deferred (connect to 192.0.2.1[192.0.2.1]:25: Connection timed out)
+Dec  8 17:20:02 host plesk-sendmail[293926]: S293926: from=<user@example.invalid> to=<=?UTF-8?Q?mohamrd=20brzg?= <user@example.invalid>>
+Dec  8 17:20:02 host plesk-sendmail[293926]: S293926: uid=999 username=psaadm ppid=293925
+Dec  8 17:20:02 host plesk-sendmail[293926]: S293926: cwd=/root
+Dec  8 17:20:02 host plesk-sendmail[293926]: S293926: cmdline=sh -c -- /usr/sbin/sendmail -t -i 'user@example.invalid' 
+Dec  8 17:20:02 host plesk-sendmail[293928]: S293926: add-from: stderr: SKIP
+Dec  8 17:20:02 host plesk-sendmail[293928]: S293926: py-limit-out: stderr: INFO:__main__:Setting 'X-PPP-Vhost' header to 'host.example.test'
+Dec  8 17:20:02 host plesk-sendmail[293928]: S293926: py-limit-out: stderr: PASS
+Dec  8 17:20:03 host plesk-sendmail[293928]: S293926: check-quota: stderr: SKIP
+Dec  8 17:20:03 host postfix/pickup[280772]: 0B5C5C0174: uid=999 from=<user@example.invalid>
+Dec  8 17:20:03 host postfix/cleanup[293948]: 0B5C5C0174: message-id=<user@example.invalid>
+Dec  8 17:20:03 host postfix/qmgr[280773]: 0B5C5C0174: from=<user@example.invalid>, size=12157, nrcpt=1 (queue active)
+Dec  8 17:20:08 host postfix/smtp[293952]: 0B5C5C0174: to=<user@example.invalid>, relay=mx02.mail.icloud.com[203.0.113.2]:25, delay=5.6, delays=0.03/0.02/1.5/4.1, dsn=5.7.1, status=bounced (host mx02.mail.icloud.com[203.0.113.2] said: 554 5.7.1 [HME1] This message was blocked for failing both SPF and DKIM authentication checks. See https://support.apple.com/en-us/HT204137 for mailing best practices. Txn ID a4f7254d-fc29-4b65-95aa-844f37a8440e (in reply to end of DATA command))
+Dec  8 17:20:08 host postfix/cleanup[293948]: A40C2C0175: message-id=<user@example.invalid>
+Dec  8 17:20:08 host postfix/bounce[293976]: 0B5C5C0174: sender non-delivery notification: A40C2C0175
+Dec  8 17:20:08 host postfix/qmgr[280773]: A40C2C0175: from=<>, size=14894, nrcpt=1 (queue active)
+Dec  8 17:20:08 host postfix/qmgr[280773]: 0B5C5C0174: removed
+Dec  8 17:20:15 host postfix/smtp[293952]: A40C2C0175: to=<user@example.invalid>, relay=mx02.mail.icloud.com[203.0.113.1]:25, delay=7.2, delays=0.01/0/1.4/5.8, dsn=5.7.1, status=bounced (host mx02.mail.icloud.com[203.0.113.1] said: 554 5.7.1 [HM08] Message rejected due to local policy. Please visit https://support.apple.com/en-us/HT204137. Txn ID 12f1a525-3970-442e-95a9-da69118bfdc9 (in reply to end of DATA command))
+Dec  8 17:20:15 host postfix/qmgr[280773]: A40C2C0175: removed
+Dec  8 18:04:11 host postfix/qmgr[280773]: 435ACCAC96: from=<a@lab-mail.test>, size=1020, nrcpt=1 (queue active)
+Dec  8 18:04:42 host postfix/smtp[295128]: connect to 192.0.2.1[192.0.2.1]:25: Connection timed out
+Dec  8 18:04:42 host postfix/smtp[295128]: 435ACCAC96: to=<x@[192.0.2.1]>, relay=none, delay=10606, delays=10576/0.02/30/0, dsn=4.4.1, status=deferred (connect to 192.0.2.1[192.0.2.1]:25: Connection timed out)
+Dec  8 19:14:11 host postfix/qmgr[280773]: 435ACCAC96: from=<a@lab-mail.test>, size=1020, nrcpt=1 (queue active)
+Dec  8 19:14:41 host postfix/smtp[297651]: connect to 192.0.2.1[192.0.2.1]:25: Connection timed out
+Dec  8 19:14:41 host postfix/smtp[297651]: 435ACCAC96: to=<x@[192.0.2.1]>, relay=none, delay=14806, delays=14776/0.03/30/0, dsn=4.4.1, status=deferred (connect to 192.0.2.1[192.0.2.1]:25: Connection timed out)
+Dec  8 20:24:11 host postfix/qmgr[280773]: 435ACCAC96: from=<a@lab-mail.test>, size=1020, nrcpt=1 (queue active)
+Dec  8 20:24:41 host postfix/smtp[300230]: connect to 192.0.2.1[192.0.2.1]:25: Connection timed out
+Dec  8 20:24:41 host postfix/smtp[300230]: 435ACCAC96: to=<x@[192.0.2.1]>, relay=none, delay=19005, delays=18975/0.02/30/0, dsn=4.4.1, status=deferred (connect to 192.0.2.1[192.0.2.1]:25: Connection timed out)
+Dec  8 21:34:11 host postfix/qmgr[280773]: 435ACCAC96: from=<a@lab-mail.test>, size=1020, nrcpt=1 (queue active)
+Dec  8 21:34:41 host postfix/smtp[302856]: connect to 192.0.2.1[192.0.2.1]:25: Connection timed out
+Dec  8 21:34:41 host postfix/smtp[302856]: 435ACCAC96: to=<x@[192.0.2.1]>, relay=none, delay=23206, delays=23176/0.03/30/0, dsn=4.4.1, status=deferred (connect to 192.0.2.1[192.0.2.1]:25: Connection timed out)
+Dec  8 22:44:11 host postfix/qmgr[280773]: 435ACCAC96: from=<a@lab-mail.test>, size=1020, nrcpt=1 (queue active)
+Dec  8 22:44:41 host postfix/smtp[305258]: connect to 192.0.2.1[192.0.2.1]:25: Connection timed out
+Dec  8 22:44:41 host postfix/smtp[305258]: 435ACCAC96: to=<x@[192.0.2.1]>, relay=none, delay=27405, delays=27375/0.02/30/0, dsn=4.4.1, status=deferred (connect to 192.0.2.1[192.0.2.1]:25: Connection timed out)
+Dec  8 23:54:11 host postfix/qmgr[280773]: 435ACCAC96: from=<a@lab-mail.test>, size=1020, nrcpt=1 (queue active)
+Dec  8 23:54:42 host postfix/smtp[307665]: connect to 192.0.2.1[192.0.2.1]:25: Connection timed out
+Dec  8 23:54:42 host postfix/smtp[307665]: 435ACCAC96: to=<x@[192.0.2.1]>, relay=none, delay=31606, delays=31576/0.02/30/0, dsn=4.4.1, status=deferred (connect to 192.0.2.1[192.0.2.1]:25: Connection timed out)
+Dec  9 01:04:11 host postfix/qmgr[280773]: 435ACCAC96: from=<a@lab-mail.test>, size=1020, nrcpt=1 (queue active)
+Dec  9 01:04:41 host postfix/smtp[313306]: connect to 192.0.2.1[192.0.2.1]:25: Connection timed out
+Dec  9 01:04:41 host postfix/smtp[313306]: 435ACCAC96: to=<x@[192.0.2.1]>, relay=none, delay=35806, delays=35775/0.02/30/0, dsn=4.4.1, status=deferred (connect to 192.0.2.1[192.0.2.1]:25: Connection timed out)
+Dec  9 02:14:11 host postfix/qmgr[280773]: 435ACCAC96: from=<a@lab-mail.test>, size=1020, nrcpt=1 (queue active)
+Dec  9 02:14:41 host postfix/smtp[316099]: connect to 192.0.2.1[192.0.2.1]:25: Connection timed out
+Dec  9 02:14:41 host postfix/smtp[316099]: 435ACCAC96: to=<x@[192.0.2.1]>, relay=none, delay=40005, delays=39975/0.02/30/0, dsn=4.4.1, status=deferred (connect to 192.0.2.1[192.0.2.1]:25: Connection timed out)
+Dec  9 03:24:11 host postfix/qmgr[280773]: 435ACCAC96: from=<a@lab-mail.test>, size=1020, nrcpt=1 (queue active)
+Dec  9 03:24:41 host postfix/smtp[318906]: connect to 192.0.2.1[192.0.2.1]:25: Connection timed out
+Dec  9 03:24:41 host postfix/smtp[318906]: 435ACCAC96: to=<x@[192.0.2.1]>, relay=none, delay=44205, delays=44175/0.02/30/0, dsn=4.4.1, status=deferred (connect to 192.0.2.1[192.0.2.1]:25: Connection timed out)
+Dec  9 03:37:15 host plesk-sendmail[319597]: S319597: from=<user@example.invalid> to=<=?UTF-8?Q?mohamrd=20brzg?= <user@example.invalid>>
+Dec  9 03:37:15 host plesk-sendmail[319597]: S319597: uid=999 username=psaadm ppid=319596
+Dec  9 03:37:15 host plesk-sendmail[319597]: S319597: cwd=/opt/psa/admin
+Dec  9 03:37:15 host plesk-sendmail[319597]: S319597: cmdline=sh -c -- /usr/sbin/sendmail -t -i 'user@example.invalid' 
+Dec  9 03:37:15 host plesk-sendmail[319598]: S319597: add-from: stderr: SKIP
+Dec  9 03:37:16 host plesk-sendmail[319598]: S319597: py-limit-out: stderr: INFO:__main__:Setting 'X-PPP-Vhost' header to 'host.example.test'
+Dec  9 03:37:16 host plesk-sendmail[319598]: S319597: py-limit-out: stderr: PASS
+Dec  9 03:37:16 host plesk-sendmail[319598]: S319597: check-quota: stderr: SKIP
+Dec  9 03:37:16 host postfix/pickup[319272]: 2C2D0C020C: uid=999 from=<user@example.invalid>
+Dec  9 03:37:16 host postfix/cleanup[319607]: 2C2D0C020C: message-id=<user@example.invalid>
+Dec  9 03:37:16 host postfix/qmgr[280773]: 2C2D0C020C: from=<user@example.invalid>, size=12656, nrcpt=1 (queue active)
+Dec  9 03:37:22 host postfix/smtp[319611]: 2C2D0C020C: to=<user@example.invalid>, relay=mx02.mail.icloud.com[203.0.113.3]:25, delay=6.2, delays=0.04/0.02/1.2/5, dsn=5.7.1, status=bounced (host mx02.mail.icloud.com[203.0.113.3] said: 554 5.7.1 [HME1] This message was blocked for failing both SPF and DKIM authentication checks. See https://support.apple.com/en-us/HT204137 for mailing best practices. Txn ID 4a836851-f54f-49dd-8f89-aee7c2c1805d (in reply to end of DATA command))
+Dec  9 03:37:22 host postfix/cleanup[319607]: 684BBC020E: message-id=<user@example.invalid>
+Dec  9 03:37:22 host postfix/bounce[319640]: 2C2D0C020C: sender non-delivery notification: 684BBC020E
+Dec  9 03:37:22 host postfix/qmgr[280773]: 684BBC020E: from=<>, size=15395, nrcpt=1 (queue active)
+Dec  9 03:37:22 host postfix/qmgr[280773]: 2C2D0C020C: removed
+Dec  9 03:37:27 host postfix/smtp[319611]: 684BBC020E: to=<user@example.invalid>, relay=mx01.mail.icloud.com[203.0.113.4]:25, delay=5.3, delays=0.01/0/1.1/4.1, dsn=5.7.1, status=bounced (host mx01.mail.icloud.com[203.0.113.4] said: 554 5.7.1 [HM08] Message rejected due to local policy. Please visit https://support.apple.com/en-us/HT204137. Txn ID 27f25aa6-6656-47a4-81d3-b075f685e912 (in reply to end of DATA command))
+Dec  9 03:37:27 host postfix/qmgr[280773]: 684BBC020E: removed
+Dec  9 04:34:11 host postfix/qmgr[280773]: 435ACCAC96: from=<a@lab-mail.test>, size=1020, nrcpt=1 (queue active)
+Dec  9 04:34:41 host postfix/smtp[322005]: connect to 192.0.2.1[192.0.2.1]:25: Connection timed out
+Dec  9 04:34:42 host postfix/smtp[322005]: 435ACCAC96: to=<x@[192.0.2.1]>, relay=none, delay=48406, delays=48376/0.02/30/0, dsn=4.4.1, status=deferred (connect to 192.0.2.1[192.0.2.1]:25: Connection timed out)
+Dec  9 05:44:11 host postfix/qmgr[280773]: 435ACCAC96: from=<a@lab-mail.test>, size=1020, nrcpt=1 (queue active)
+Dec  9 05:44:41 host postfix/smtp[324297]: connect to 192.0.2.1[192.0.2.1]:25: Connection timed out
+Dec  9 05:44:41 host postfix/smtp[324297]: 435ACCAC96: to=<x@[192.0.2.1]>, relay=none, delay=52605, delays=52575/0.03/30/0, dsn=4.4.1, status=deferred (connect to 192.0.2.1[192.0.2.1]:25: Connection timed out)
+Dec  9 06:23:44 host dovecot: master: Warning: Killed with signal 15 (by pid=329751 uid=0 code=kill)
+Dec  9 06:23:44 host spamd[280471]: spamd: server killed by SIGTERM, shutting down
+Dec  9 06:23:45 host dovecot: master: Dovecot v2.4.5 (0cbb641e3e) starting up for imap, pop3, sieve (core dumps disabled)
+Dec  9 06:23:45 host postfix/postfix-script[329900]: stopping the Postfix mail system
+Dec  9 06:23:45 host postfix/master[75941]: terminating on signal 15
+Dec  9 06:23:46 host spamd[329956]: logger: removing stderr method
+Dec  9 06:23:46 host postfix/postfix-script[330422]: starting the Postfix mail system
+Dec  9 06:23:46 host postfix/master[330425]: daemon started -- version 3.8.6, configuration /etc/postfix
+Dec  9 06:23:48 host spamd[330209]: spamd: server started on IO::Socket::IP [::1]:783, IO::Socket::IP [127.0.0.1]:783 (running version 4.0.0)
+Dec  9 06:23:48 host spamd[330209]: spamd: server pid: 330209
+Dec  9 06:23:48 host spamd[330209]: spamd: server successfully spawned child process, pid 330574
+Dec  9 06:23:48 host spamd[330209]: spamd: server successfully spawned child process, pid 330575
+Dec  9 06:23:48 host spamd[330209]: prefork: child states: IS
+Dec  9 06:23:48 host spamd[330209]: prefork: child states: II
+Dec  9 06:25:11 host spamd[330209]: spamd: server killed by SIGTERM, shutting down
+Dec  9 06:25:12 host spamd[332064]: logger: removing stderr method
+Dec  9 06:25:14 host spamd[332266]: spamd: server started on IO::Socket::IP [::1]:783, IO::Socket::IP [127.0.0.1]:783 (running version 4.0.0)
+Dec  9 06:25:14 host spamd[332266]: spamd: server pid: 332266
+Dec  9 06:25:14 host spamd[332266]: spamd: server successfully spawned child process, pid 332949
+Dec  9 06:25:14 host spamd[332266]: spamd: server successfully spawned child process, pid 332950
+Dec  9 06:25:14 host spamd[332266]: prefork: child states: IS
+Dec  9 06:25:14 host spamd[332266]: prefork: child states: II
+Dec  9 06:28:39 host dovecot: master: Warning: Killed with signal 15 (by pid=346785 uid=0 code=kill)
+Dec  9 06:28:39 host dovecot: master: Dovecot v2.4.5 (0cbb641e3e) starting up for imap, pop3, sieve (core dumps disabled)
+Dec  9 06:28:44 host dovecot: master: Warning: Killed with signal 15 (by pid=347277 uid=0 code=kill)
+Dec  9 06:28:44 host dovecot: master: Dovecot v2.4.5 (0cbb641e3e) starting up for imap, pop3, sieve (core dumps disabled)
+Dec  9 06:29:34 host spamd[332266]: spamd: server killed by SIGTERM, shutting down
+Dec  9 06:29:35 host spamd[360946]: logger: removing stderr method
+Dec  9 06:29:37 host spamd[361041]: spamd: server started on IO::Socket::IP [::1]:783, IO::Socket::IP [127.0.0.1]:783 (running version 4.0.0)
+Dec  9 06:29:37 host spamd[361041]: spamd: server pid: 361041
+Dec  9 06:29:37 host spamd[361041]: spamd: server successfully spawned child process, pid 361704
+Dec  9 06:29:37 host spamd[361041]: spamd: server successfully spawned child process, pid 361707
+Dec  9 06:29:37 host spamd[361041]: prefork: child states: IS
+Dec  9 06:29:37 host spamd[361041]: prefork: child states: II
+Dec  9 06:29:58 host plesk-sendmail[366064]: S366064: from=<user@example.invalid> to=<user@example.invalid>
+Dec  9 06:29:58 host plesk-sendmail[366064]: S366064: uid=999 username=psaadm ppid=366063
+Dec  9 06:29:58 host plesk-sendmail[366064]: S366064: cwd=/
+Dec  9 06:29:58 host plesk-sendmail[366064]: S366064: cmdline=sh -c -- /usr/sbin/sendmail -t -i 'user@example.invalid' 
+Dec  9 06:29:58 host plesk-sendmail[366065]: S366064: add-from: stderr: SKIP
+Dec  9 06:29:58 host plesk-sendmail[366065]: S366064: py-limit-out: stderr: INFO:__main__:Setting 'X-PPP-Vhost' header to 'host.example.test'
+Dec  9 06:29:58 host plesk-sendmail[366065]: S366064: py-limit-out: stderr: PASS
+Dec  9 06:29:58 host plesk-sendmail[366065]: S366064: check-quota: stderr: SKIP
+Dec  9 06:29:58 host postfix/pickup[330427]: CF832C0904: uid=999 from=<user@example.invalid>
+Dec  9 06:29:58 host postfix/cleanup[366077]: CF832C0904: message-id=<user@example.invalid>
+Dec  9 06:29:58 host postfix/qmgr[330428]: CF832C0904: from=<user@example.invalid>, size=1180, nrcpt=1 (queue active)
+Dec  9 06:30:04 host postfix/smtp[366081]: CF832C0904: to=<user@example.invalid>, relay=mx02.mail.icloud.com[203.0.113.2]:25, delay=5.5, delays=0.05/0.04/1.6/3.9, dsn=2.0.0, status=sent (250 2.0.0 Ok: queued as CA72D1800117)
+Dec  9 06:30:04 host postfix/qmgr[330428]: CF832C0904: removed
+Dec  9 06:32:37 host plesk-sendmail[382943]: S382943: from=<user@example.invalid> to=<=?UTF-8?Q?mohamrd=20brzg?= <user@example.invalid>>
+Dec  9 06:32:37 host plesk-sendmail[382943]: S382943: uid=999 username=psaadm ppid=382942
+Dec  9 06:32:37 host plesk-sendmail[382943]: S382943: cwd=/
+Dec  9 06:32:37 host plesk-sendmail[382943]: S382943: cmdline=sh -c -- /usr/sbin/sendmail -t -i 'user@example.invalid' 
+Dec  9 06:32:37 host plesk-sendmail[382944]: S382943: add-from: stderr: SKIP
+Dec  9 06:32:37 host plesk-sendmail[382944]: S382943: py-limit-out: stderr: INFO:__main__:Setting 'X-PPP-Vhost' header to 'host.example.test'
+Dec  9 06:32:37 host plesk-sendmail[382944]: S382943: py-limit-out: stderr: PASS
+Dec  9 06:32:37 host plesk-sendmail[382944]: S382943: check-quota: stderr: SKIP
+Dec  9 06:32:37 host postfix/pickup[330427]: A46B6C0903: uid=999 from=<user@example.invalid>
+Dec  9 06:32:37 host postfix/cleanup[382953]: A46B6C0903: message-id=<user@example.invalid>
+Dec  9 06:32:37 host postfix/qmgr[330428]: A46B6C0903: from=<user@example.invalid>, size=12618, nrcpt=1 (queue active)
+Dec  9 06:32:42 host postfix/smtp[382956]: A46B6C0903: to=<user@example.invalid>, relay=mx02.mail.icloud.com[203.0.113.5]:25, delay=5.3, delays=0.03/0.02/1.2/4, dsn=5.7.1, status=bounced (host mx02.mail.icloud.com[203.0.113.5] said: 554 5.7.1 [HME1] This message was blocked for failing both SPF and DKIM authentication checks. See https://support.apple.com/en-us/HT204137 for mailing best practices. Txn ID 93f44271-7d36-4bda-a169-0265717b9f75 (in reply to end of DATA command))
+Dec  9 06:32:42 host postfix/cleanup[382953]: EB16EC0904: message-id=<user@example.invalid>
+Dec  9 06:32:42 host postfix/bounce[382968]: A46B6C0903: sender non-delivery notification: EB16EC0904
+Dec  9 06:32:42 host postfix/qmgr[330428]: EB16EC0904: from=<>, size=15357, nrcpt=1 (queue active)
+Dec  9 06:32:42 host postfix/qmgr[330428]: A46B6C0903: removed
+Dec  9 06:32:48 host postfix/smtp[382956]: EB16EC0904: to=<user@example.invalid>, relay=mx02.mail.icloud.com[203.0.113.4]:25, delay=5.2, delays=0.01/0/1.1/4, dsn=5.7.1, status=bounced (host mx02.mail.icloud.com[203.0.113.4] said: 554 5.7.1 [HM08] Message rejected due to local policy. Please visit https://support.apple.com/en-us/HT204137. Txn ID 5972de21-f940-4210-bc66-2a87e8ef3f7e (in reply to end of DATA command))
+Dec  9 06:32:48 host postfix/qmgr[330428]: EB16EC0904: removed

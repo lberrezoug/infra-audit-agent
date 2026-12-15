@@ -1,0 +1,257 @@
+package collectors
+
+import (
+	"context"
+	"encoding/json"
+	"io/fs"
+	"path"
+	"regexp"
+	"sort"
+	"strings"
+
+	"agent/internal/collect"
+	"agent/internal/deps"
+	"agent/internal/exposure"
+	"agent/internal/privacy"
+	"agent/internal/probe"
+	"agent/internal/safefs"
+)
+
+// Apps reports Laravel and Node.js applications: versions, production mode
+// and files that the web server would hand to anyone.
+type Apps struct{}
+
+func (Apps) Name() string               { return "apps" }
+func (Apps) Applies(e collect.Env) bool { return e.HasPlesk }
+
+var (
+	wwwRootRe = regexp.MustCompile(`--WWW-Root--: (/\S+)`)
+)
+
+func (Apps) Collect(ctx context.Context, d collect.Deps) (map[string]any, error) {
+	f := map[string]any{}
+	var notes []string
+	sites, domains := hostedSites(ctx, d)
+	if domains == nil {
+		notes = append(notes, "hosted domains could not be listed")
+	}
+	laravel := []any{}
+	apps, ok := findLaravel(ctx, d.FS)
+	for _, app := range apps {
+		// The folder name is chosen by the customer: hidden when it would trip the privacy filter.
+		l := map[string]any{"path": siteText("path", app)}
+		if b, err := safefs.ReadFile(d.FS, app+"/composer.lock", 4<<20); err == nil {
+			if v := lockVersion(b, "laravel/framework"); v != "" {
+				l["version"] = v
+			}
+		}
+		l["deps"] = deps.ReadComposer(d.FS, app).Facts()
+		if b, err := safefs.ReadFile(d.FS, app+"/.env", 256<<10); err == nil {
+			env := readEnv(b)
+			if t := envToken(env["APP_ENV"]); t != "" {
+				l["app_env"] = t
+			}
+			l["app_debug"] = strings.EqualFold(env["APP_DEBUG"], "true")
+		}
+		for _, dom := range sortedKeys(sites) {
+			site := sites[dom]
+			if root := site.root; root == app || root == app+"/public" {
+				l["domain"], l["public_root_ok"] = dom, root == app+"/public"
+				l["exposed_files"] = exposed(ctx, d, site, dom, exposure.Laravel)
+			}
+		}
+		laravel = append(laravel, l)
+	}
+	if ok {
+		f["laravel"] = laravel
+	} else {
+		notes = append(notes, "Laravel applications could not all be searched") // left out: unknown
+	}
+	out, err := run(ctx, d, "node-list")
+	if err != nil {
+		notes = append(notes, "Node.js applications could not be listed") // left out: unknown
+		return f, collect.Partial(notes...)
+	}
+	node := []any{}
+	for _, l := range strings.Split(string(out), "\n")[1:] {
+		fl := strings.Fields(l)
+		if len(fl) == 0 {
+			continue
+		}
+		n := map[string]any{"domain": fl[0]}
+		if info, err := run(ctx, d, "node-info", fl[0]); err == nil {
+			kv := colonPairs(info)
+			n["version"], n["mode"], n["enabled"] = kv["Version"], kv["Mode"], kv["Node.js"] == "enabled"
+			n["doc_root_is_app_root"] = kv["Document root"] != "" && kv["Document root"] == kv["Application root"]
+			n["deps"] = nodeDeps(d, sites[fl[0]].root, kv["Document root"], kv["Application root"])
+			n["exposed_files"] = exposed(ctx, d, sites[fl[0]], fl[0], exposure.Node(kv["Startup file"]))
+		}
+		node = append(node, n)
+	}
+	f["node"] = node
+	return f, collect.Partial(notes...)
+}
+
+// hostedSite is what Plesk says of one domain.
+type hostedSite struct {
+	root    string // document root, relative to "/"
+	ip      string // address the site is served on
+	hosting string // "physical", "none" (forwarding or no hosting) or "unknown"
+	ssl     bool
+}
+
+// hostedSites returns what Plesk says of every hosted domain, and the
+// domains in Plesk order (nil when they cannot be listed).
+func hostedSites(ctx context.Context, d collect.Deps) (map[string]hostedSite, []string) {
+	sites := map[string]hostedSite{}
+	out, err := run(ctx, d, "domains")
+	if err != nil {
+		return sites, nil
+	}
+	domains := []string{}
+	for _, dom := range strings.Fields(string(out)) {
+		domains = append(domains, dom)
+		if info, err := run(ctx, d, "site-info", dom); err == nil {
+			kv := colonPairs(info)
+			s := hostedSite{ip: firstIP(kv["IP Address"]), hosting: "unknown", ssl: kv["SSL/TLS support"] == "On"}
+			switch ht := kv["Hosting type"]; {
+			case ht == "Physical hosting":
+				s.hosting = "physical"
+			case ht != "":
+				s.hosting = "none"
+			}
+			if m := wwwRootRe.FindSubmatch(info); m != nil {
+				s.root = strings.TrimPrefix(string(m[1]), "/")
+			}
+			sites[dom] = s
+		}
+	}
+	return sites, domains
+}
+
+func sortedKeys(m map[string]hostedSite) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+// nodeDeps reads the lock file of a Node.js application. Plesk gives the
+// document and application roots relative to the subscription; the
+// subscription folder is the site's document root minus its relative part.
+func nodeDeps(d collect.Deps, wwwRoot, docRoot, appRoot string) map[string]any {
+	missing := map[string]any{"status": "unresolved", "ecosystem": "npm"} // folder not found: unknown
+	clean := func(p string) bool {
+		return strings.HasPrefix(p, "/") && !strings.Contains(p, "..") && path.Clean(p) == p
+	}
+	if wwwRoot == "" || strings.Contains(wwwRoot, "..") || !clean(docRoot) || !clean(appRoot) {
+		return missing
+	}
+	base, ok := strings.CutSuffix(wwwRoot, strings.TrimSuffix(docRoot, "/"))
+	if !ok || !strings.HasPrefix(base, "var/www/vhosts/") {
+		return missing
+	}
+	return deps.ReadNPM(d.FS, path.Join(base, appRoot)).Facts()
+}
+
+// laravelWalkLimit bounds the entries listed to find Laravel projects.
+var laravelWalkLimit = 200000
+
+// findLaravel looks for Laravel projects (an "artisan" file) two or three
+// levels under /var/www/vhosts. ok is false when the search was cut by its
+// bound or the time limit, or when a folder could not be listed.
+func findLaravel(ctx context.Context, fsys fs.FS) (apps []string, ok bool) {
+	const root = "var/www/vhosts"
+	if !safefs.IsRealDir(fsys, root) {
+		return nil, true
+	}
+	w, err := safefs.Walk(ctx, fsys, root, laravelWalkLimit, func(p string, e fs.DirEntry) error {
+		rel := strings.TrimPrefix(p, root+"/")
+		depth := strings.Count(rel, "/") + 1
+		switch {
+		case depth == 1 && rel == "system":
+			return fs.SkipDir
+		case e.IsDir() && depth >= 4:
+			return fs.SkipDir // deeper folders are not searched
+		case (depth == 3 || depth == 4) && path.Base(p) == "artisan" && !e.IsDir():
+			dir := path.Dir(p)
+			if b, err := safefs.ReadFile(fsys, dir+"/composer.json", 1<<20); err == nil && strings.Contains(string(b), "laravel/framework") {
+				apps = append(apps, dir)
+			}
+		}
+		return nil
+	})
+	sort.Strings(apps)
+	return apps, err == nil && w.Unreadable == 0
+}
+
+// lockVersion returns the version of package name in a composer.lock, or ""
+// when it is missing or has no strict version form.
+func lockVersion(b []byte, name string) string {
+	var lock struct {
+		Packages []struct{ Name, Version string } `json:"packages"`
+	}
+	if json.Unmarshal(b, &lock) != nil {
+		return ""
+	}
+	for _, p := range lock.Packages {
+		if p.Name == name {
+			return siteVersion(p.Version)
+		}
+	}
+	return ""
+}
+
+// readEnv keeps APP_ENV and APP_DEBUG only; every other line is ignored.
+func readEnv(b []byte) map[string]string {
+	out := map[string]string{}
+	for _, l := range strings.Split(string(b), "\n") {
+		k, v, ok := strings.Cut(strings.TrimSpace(l), "=")
+		if ok && (k == "APP_ENV" || k == "APP_DEBUG") {
+			out[k] = strings.Trim(strings.TrimSpace(v), `"'`)
+		}
+	}
+	return out
+}
+
+// exposed lists the sensitive files the site hands out, recognised by their
+// content (a 200 alone proves nothing on a site that answers everything).
+// It returns nil (unknown) when the site cannot be probed.
+func exposed(ctx context.Context, d collect.Deps, site hostedSite, dom string, checks []exposure.Check) []any {
+	if d.Probe == nil || site.ip == "" {
+		return nil
+	}
+	p := siteProber(d.Probe, site.ssl)
+	canary, err := exposure.Canary(ctx, p, site.ip, dom)
+	files, _, errs := exposure.Files(ctx, p, site.ip, dom, checks, canary)
+	if len(files) == 0 && (err != nil || errs > 0) {
+		return nil // some answers are missing: unknown, not clean
+	}
+	out := []any{}
+	for _, f := range files {
+		out = append(out, f)
+	}
+	return out
+}
+
+// siteProber returns the prober for a site: plain HTTP on port 80 when the
+// site has no SSL, as the exposure section does.
+func siteProber(p probe.Prober, ssl bool) probe.Prober {
+	if ssl {
+		return p
+	}
+	return probe.PlainHTTP(p)
+}
+
+var envTokenRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{0,31}$`)
+
+// envToken keeps a short word such as "production"; anything else is
+// unknown ("") so free text never leaves the server.
+func envToken(s string) string {
+	if !envTokenRe.MatchString(s) || privacy.Leaks("app_env", s) {
+		return ""
+	}
+	return s
+}

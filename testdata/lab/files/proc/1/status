@@ -1,0 +1,9 @@
+Name:	systemd
+Umask:	0022
+PPid:	1
+Uid:	0	0	0	0
+State:	S (sleeping)
+VmRSS:	13000 kB
+RssAnon:	4000 kB
+RssFile:	17024 kB
+RssShmem:	19328 kB

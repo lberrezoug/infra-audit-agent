@@ -1,0 +1,337 @@
+package collectors
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net/netip"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+
+	"agent/internal/collect"
+	"agent/internal/privacy"
+	"agent/internal/runner"
+)
+
+// Security reports SSH, Fail2ban, firewall, open ports, login attempts and antimalware.
+type Security struct{}
+
+func (Security) Name() string             { return "security" }
+func (Security) Applies(collect.Env) bool { return true }
+
+func (Security) Collect(ctx context.Context, d collect.Deps) (map[string]any, error) {
+	f := map[string]any{}
+	var errs []string
+	if out, err := run(ctx, d, "sshd-config"); err == nil {
+		if s, err := parseSshd(out); err == nil {
+			f["sshd"] = s
+		} else {
+			errs = append(errs, err.Error())
+		}
+	}
+	// Only a missing file means no key; any other read error is unknown.
+	switch b, err := fs.ReadFile(d.FS, "root/.ssh/authorized_keys"); {
+	case err == nil:
+		f["root_keys_count"] = countKeys(b)
+	case errors.Is(err, fs.ErrNotExist):
+		f["root_keys_count"] = 0
+	}
+	if b, err := fs.ReadFile(d.FS, "etc/passwd"); err == nil {
+		uid0, shells := parsePasswd(b)
+		f["uid0_extra_count"], f["shell_users_count"] = uid0, shells
+	}
+	if fb := fail2ban(ctx, d); fb != nil {
+		f["fail2ban"] = fb
+	}
+	if out, err := run(ctx, d, "iptables-rules"); err == nil {
+		f["firewall"] = parseIptables(out)
+	}
+	if out, err := run(ctx, d, "ip6tables-rules"); err == nil {
+		f["firewall6"] = parseIptables(out)
+	}
+	switch b, err := fs.ReadFile(d.FS, "proc/net/if_inet6"); {
+	case err == nil:
+		f["ipv6_public"] = hasPublicIPv6(b)
+	case errors.Is(err, fs.ErrNotExist):
+		f["ipv6_public"] = false // IPv6 is disabled in the kernel
+	}
+	if out, err := run(ctx, d, "listening"); err == nil {
+		f["listening"] = parseListening(out)
+	}
+	for _, unit := range []string{"ssh", "sshd"} {
+		if out, err := run(ctx, d, "ssh-journal", unit); err == nil && len(out) > 0 {
+			failed, sources, pwd, key := parseSSHJournal(out)
+			f["ssh_failed_24h"], f["ssh_failed_sources_24h"] = failed, sources
+			f["ssh_password_logins_24h"], f["ssh_key_logins_24h"] = pwd, key
+			break
+		}
+	}
+	if out, err := run(ctx, d, "imunify-version"); err == nil {
+		f["imunify_version"] = strings.TrimSpace(string(out))
+		if out, err := run(ctx, d, "imunify-malicious"); err == nil {
+			var m struct {
+				MaliciousCount *int `json:"malicious_count"`
+			}
+			if json.Unmarshal(out, &m) == nil && m.MaliciousCount != nil {
+				f["malicious_files_count"] = *m.MaliciousCount
+			}
+		}
+	}
+	if len(errs) > 0 {
+		return f, errors.New(strings.Join(errs, "; "))
+	}
+	return f, nil
+}
+
+func parseSshd(b []byte) (map[string]any, error) {
+	kv := map[string]string{}
+	for _, l := range strings.Split(string(b), "\n") {
+		if k, v, ok := strings.Cut(strings.TrimSpace(l), " "); ok {
+			if _, seen := kv[k]; !seen {
+				kv[k] = v
+			}
+		}
+	}
+	port, err := strconv.Atoi(kv["port"])
+	if err != nil || kv["permitrootlogin"] == "" {
+		return nil, errors.New("unexpected sshd -T output")
+	}
+	tries, _ := strconv.Atoi(kv["maxauthtries"])
+	return map[string]any{
+		"port":              port,
+		"permit_root_login": kv["permitrootlogin"],
+		"password_auth":     kv["passwordauthentication"] == "yes",
+		"kbd_interactive":   kv["kbdinteractiveauthentication"] == "yes",
+		"pubkey_auth":       kv["pubkeyauthentication"] == "yes",
+		"max_auth_tries":    tries,
+	}, nil
+}
+
+func countKeys(b []byte) int {
+	n := 0
+	for _, l := range strings.Split(string(b), "\n") {
+		l = strings.TrimSpace(l)
+		if l != "" && !strings.HasPrefix(l, "#") {
+			n++
+		}
+	}
+	return n
+}
+
+// parsePasswd counts extra UID 0 accounts and accounts with a login shell.
+func parsePasswd(b []byte) (uid0Extra, shells int) {
+	for _, l := range strings.Split(string(b), "\n") {
+		p := strings.Split(l, ":")
+		if len(p) < 7 {
+			continue
+		}
+		if p[2] == "0" && p[0] != "root" {
+			uid0Extra++
+		}
+		if sh := p[6]; strings.HasSuffix(sh, "sh") && !strings.Contains(sh, "nologin") && !strings.Contains(sh, "chrootsh") {
+			shells++
+		}
+	}
+	return
+}
+
+var numRe = regexp.MustCompile(`(\d+)`)
+
+// fail2banSockets are the control sockets of a running Fail2ban server.
+var fail2banSockets = []string{"run/fail2ban/fail2ban.sock", "var/run/fail2ban/fail2ban.sock"}
+
+// fail2ban reports the Fail2ban settings. It returns nil (unknown) unless
+// the answer is clear: inactive only when the client is not installed, or
+// when it fails while no control socket exists (server not running).
+func fail2ban(ctx context.Context, d collect.Deps) map[string]any {
+	res, err := d.Run.Run(ctx, "f2b-status")
+	switch {
+	case errors.Is(err, runner.ErrNotFound):
+		return map[string]any{"active": false}
+	case err != nil || res.Truncated:
+		return nil // timeout or failure: unknown
+	case res.ExitCode != 0:
+		for _, s := range fail2banSockets {
+			if _, err := fs.Lstat(d.FS, s); !errors.Is(err, fs.ErrNotExist) {
+				return nil // a server may be running: unknown
+			}
+		}
+		return map[string]any{"active": false}
+	}
+	out := res.Stdout
+	fb := map[string]any{"active": true}
+	var jails []string
+	for _, l := range strings.Split(string(out), "\n") {
+		if _, list, ok := strings.Cut(l, "Jail list:"); ok {
+			for _, j := range strings.Split(list, ",") {
+				if j = strings.TrimSpace(j); j != "" {
+					jails = append(jails, j)
+				}
+			}
+		}
+	}
+	fb["jails_count"], fb["recidive"] = len(jails), contains(jails, "recidive")
+	get := func(jail, attr string) (int, bool) {
+		out, err := run(ctx, d, "f2b-get", jail, attr)
+		if err != nil {
+			return 0, false
+		}
+		v, err := strconv.Atoi(strings.TrimSpace(string(out)))
+		return v, err == nil
+	}
+	if out, err := run(ctx, d, "ip-ban"); err == nil {
+		for _, l := range strings.Split(string(out), "\n") {
+			// A value that cannot be read is left out (unknown), never written as 0.
+			v, err := strconv.Atoi(numRe.FindString(l))
+			if err != nil {
+				continue
+			}
+			switch {
+			case strings.HasPrefix(l, "IP address ban period"):
+				fb["ban_s"] = v
+			case strings.HasPrefix(l, "Time interval for detection"):
+				fb["window_s"] = v
+			case strings.HasPrefix(l, "The maximum number of failed"):
+				fb["max_retry"] = v
+			}
+		}
+	} else {
+		for _, j := range []string{"ssh", "sshd"} {
+			if v, ok := get(j, "bantime"); ok {
+				fb["ban_s"] = v
+				if w, ok := get(j, "findtime"); ok {
+					fb["window_s"] = w
+				}
+				if r, ok := get(j, "maxretry"); ok {
+					fb["max_retry"] = r
+				}
+				break
+			}
+		}
+	}
+	if v, ok := get("recidive", "bantime"); ok {
+		fb["recidive_ban_s"] = v
+	}
+	return fb
+}
+
+// parseIptables reports the INPUT policy and the filtering rules that are
+// not Fail2ban jumps or bans.
+func parseIptables(b []byte) map[string]any {
+	policy, rules := "unknown", 0
+	for _, l := range strings.Split(string(b), "\n") {
+		switch {
+		case strings.HasPrefix(l, "-P INPUT "):
+			policy = strings.TrimSpace(strings.TrimPrefix(l, "-P INPUT "))
+		case strings.HasPrefix(l, "-A INPUT ") && !strings.Contains(l, "-j f2b-"):
+			rules++
+		}
+	}
+	return map[string]any{"input_policy": policy, "filtering_rules": rules}
+}
+
+// hasPublicIPv6 tells whether an interface has an address of global scope
+// that is not private (fc00::/7), from /proc/net/if_inet6: address,
+// interface number, prefix length, scope (00: global), flags, name.
+func hasPublicIPv6(b []byte) bool {
+	for _, l := range strings.Split(string(b), "\n") {
+		fl := strings.Fields(l)
+		if len(fl) >= 4 && fl[3] == "00" && !strings.HasPrefix(fl[0], "fc") && !strings.HasPrefix(fl[0], "fd") {
+			return true
+		}
+	}
+	return false
+}
+
+// parseListening lists listening sockets as protocol, port and scope
+// ("public" or "local"); addresses never leave the server.
+func parseListening(b []byte) []any {
+	seen := map[string]bool{}
+	type sock struct {
+		proto, scope string
+		port         int
+	}
+	var socks []sock
+	for _, l := range strings.Split(string(b), "\n") {
+		fl := strings.Fields(l)
+		if len(fl) < 5 || (fl[0] != "tcp" && fl[0] != "udp") {
+			continue
+		}
+		local := fl[4]
+		i := strings.LastIndex(local, ":")
+		if i < 0 {
+			continue
+		}
+		port, err := strconv.Atoi(local[i+1:])
+		if err != nil {
+			continue
+		}
+		s := sock{proto: fl[0], port: port, scope: scope(local[:i])}
+		key := fmt.Sprintf("%s/%d/%s", s.proto, s.port, s.scope)
+		if !seen[key] {
+			seen[key] = true
+			socks = append(socks, s)
+		}
+	}
+	sort.Slice(socks, func(i, j int) bool {
+		if socks[i].proto != socks[j].proto {
+			return socks[i].proto < socks[j].proto
+		}
+		return socks[i].port < socks[j].port
+	})
+	out := []any{}
+	for _, s := range socks {
+		out = append(out, map[string]any{"proto": s.proto, "port": s.port, "scope": s.scope})
+	}
+	return out
+}
+
+func scope(host string) string {
+	host = strings.Trim(host, "[]")
+	if i := strings.Index(host, "%"); i >= 0 {
+		host = host[:i]
+	}
+	if host == "*" || host == "" {
+		return "public"
+	}
+	a, err := netip.ParseAddr(host)
+	if err != nil || a.IsLoopback() || a.IsLinkLocalUnicast() {
+		return "local"
+	}
+	return "public"
+}
+
+var fromRe = regexp.MustCompile(`from (\S+) port`)
+
+// parseSSHJournal counts failed and successful logins; source addresses are
+// reduced to their /24 or /48 network before counting.
+func parseSSHJournal(b []byte) (failed, sources, passwordLogins, keyLogins int) {
+	nets := map[string]bool{}
+	for _, l := range strings.Split(string(b), "\n") {
+		switch {
+		case strings.Contains(l, "Failed password"):
+			failed++
+			if m := fromRe.FindStringSubmatch(l); m != nil {
+				nets[privacy.TruncateIP(m[1])] = true
+			}
+		case strings.Contains(l, "Accepted password"):
+			passwordLogins++
+		case strings.Contains(l, "Accepted publickey"):
+			keyLogins++
+		}
+	}
+	return failed, len(nets), passwordLogins, keyLogins
+}
+
+func contains(xs []string, v string) bool {
+	for _, x := range xs {
+		if x == v {
+			return true
+		}
+	}
+	return false
+}

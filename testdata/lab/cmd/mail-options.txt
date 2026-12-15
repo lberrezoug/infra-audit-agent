@@ -1,0 +1,26 @@
+POP3 authorization: off
+SMTP authorization: on
+Enable MAPS spam protection: off
+MAPS zones: 
+Short POP3/IMAP mail account names: off
+Check the passwords in the dictionary: on
+Maximum letter size: 10240000
+Extra auto-reply headers: 
+The maximum number of connections (IMAP, POP3, IMAP over SSL/TLS, or POP3 over SSL/TLS).: 1024
+The maximum number of connections (IMAP, POP3, IMAP over SSL/TLS, or POP3 over SSL/TLS) per IP address for a specific mail user.: 10
+Outgoing mail mode: domain-ip
+VirusFilter: none
+Limits on outgoing email messages: on
+Count the number of recipients instead of messages: off
+The number of outgoing messages from a mailbox (per hour).: 30
+The number of outgoing messages from a domain (per hour).: 50
+The number of outgoing messages from a subscription (per hour).: 100
+Turn on Linux Sendmail for PHP scripts: on
+Show the alert on the Home page about attempts to exceed limits based on statistics for the last: P1W
+Send a notification about attempts to exceed limits on outgoing mail every: PT1H
+Relaying: auth
+DMARC Policy: on
+DKIM Sign Outgoing Mail: on
+DKIM Verify Incoming Mail: on
+Certificate:	default certificate
+Mail Autodiscover: on
