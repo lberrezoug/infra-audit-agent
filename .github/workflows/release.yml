@@ -1,0 +1,49 @@
+name: Release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Binary and release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: The tagged commit must be on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+
+      - name: Tests
+        run: ./dev.sh test
+
+      - name: Build
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}" ./dev.sh build
+          mkdir -p release
+          cp dist/agent-linux-amd64 release/reperio-agent-linux-amd64
+          (cd release && sha256sum reperio-agent-linux-amd64 > SHA256SUMS)
+          cat release/SHA256SUMS
+
+      # SHA256SUMS.sig is added afterwards by the maintainer, with a key that never
+      # leaves their machine (see docs/releases.md); the platform refuses an
+      # unsigned version.
+      - name: GitHub release
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Reperio agent ${GITHUB_REF_NAME#v}" \
+            --generate-notes release/reperio-agent-linux-amd64 release/SHA256SUMS

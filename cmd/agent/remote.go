@@ -1,0 +1,135 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+
+	"agent/internal/buildinfo"
+	"agent/internal/upload"
+)
+
+// remoteEnv carries what the run command needs, so tests can replace it.
+type remoteEnv struct {
+	Audit func(args []string, stdout, stderr io.Writer) int
+	// Self is the path of this binary, removed at the end (empty: keep it).
+	Self string
+	// Fallback is where the audit is kept when it cannot be sent.
+	Fallback string
+	TempDir  string
+	Client   func(platform string) (*upload.Client, error)
+}
+
+var codePattern = regexp.MustCompile(`^[0-9A-Z]{4}(-[0-9A-Z]{4}){5}$`)
+
+// remote enrolls with a one-time code, runs the audit, sends it signed, and
+// removes itself. The key exists only in memory. If the audit cannot be sent
+// it is kept in env.Fallback (mode 0600) for an import by hand.
+func remote(args []string, stdout, stderr io.Writer, env remoteEnv) int {
+	fl := flag.NewFlagSet("run", flag.ContinueOnError)
+	fl.SetOutput(stderr)
+	platform := fl.String("platform", "", "https:// address of the platform")
+	code := fl.String("code", "", "one-time install code")
+	keep := fl.Bool("keep", false, "do not remove the agent binary at the end")
+	if err := fl.Parse(args); err != nil || *platform == "" || *code == "" {
+		fmt.Fprint(stderr, usage)
+		return 2
+	}
+	if *keep {
+		env.Self = ""
+	}
+	defer removeSelf(env.Self, stderr)
+	c := strings.ToUpper(strings.TrimSpace(*code))
+	if !codePattern.MatchString(c) {
+		fmt.Fprintln(stderr, "invalid code: copy the command again from the platform")
+		return 2
+	}
+	client, err := env.Client(*platform)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
+	}
+	pub, priv, err := client.NewKey()
+	if err != nil {
+		fmt.Fprintf(stderr, "cannot make the key of this server: %v\n", err)
+		return 1
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	enr, err := client.Enroll(ctx, c, pub, buildinfo.Version)
+	cancel()
+	if err != nil {
+		fmt.Fprintf(stderr, "enrollment failed: %v\n", err)
+		return 5
+	}
+	fmt.Fprintf(stdout, "enrolled as %s (%s); auditing, this takes a few minutes...\n", enr.Server, enr.Client)
+
+	dir, err := os.MkdirTemp(env.TempDir, "reperio-")
+	if err != nil {
+		fmt.Fprintf(stderr, "cannot create a temporary directory: %v\n", err)
+		return 1
+	}
+	defer os.RemoveAll(dir)
+	out := filepath.Join(dir, "audit.json")
+	auditArgs := []string{"--out", out}
+	if enr.Deep {
+		auditArgs = append(auditArgs, "--deep")
+	}
+	if code := env.Audit(auditArgs, io.Discard, stderr); code != 0 {
+		return code
+	}
+	doc, err := os.ReadFile(out) // #nosec G304 -- file this process created in its own private directory
+	if err != nil {
+		fmt.Fprintf(stderr, "cannot read the audit: %v\n", err)
+		return 1
+	}
+	var run int
+	for attempt := 1; ; attempt++ {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+		run, err = client.Send(ctx, doc, enr.KeyID, priv)
+		cancel()
+		if err == nil || errors.Is(err, upload.ErrRefused) || attempt == 3 {
+			break
+		}
+		time.Sleep(time.Duration(attempt) * 10 * time.Second)
+	}
+	if err != nil {
+		fmt.Fprintf(stderr, "sending failed: %v\n", err)
+		keepAudit(doc, env.Fallback, stderr)
+		return 6
+	}
+	fmt.Fprintf(stdout, "audit sent (run %d); the agent removes itself\n", run)
+	return 0
+}
+
+// keepAudit writes the audit where an administrator can import it by hand.
+func keepAudit(doc []byte, path string, stderr io.Writer) {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // #nosec G304 -- fixed path set by main, never from input; O_EXCL never overwrites
+	if err == nil {
+		_, err = f.Write(doc)
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+	}
+	if err != nil {
+		fmt.Fprintf(stderr, "the audit could not be kept either (%v)\n", err)
+		return
+	}
+	fmt.Fprintf(stderr, "the audit is kept in %s (mode 0600): import it on the platform, then delete it\n", path)
+}
+
+// removeSelf deletes the agent binary; a running binary can be removed on Linux.
+func removeSelf(path string, stderr io.Writer) {
+	if path == "" {
+		return
+	}
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		fmt.Fprintf(stderr, "cannot remove %s: %v (delete it by hand)\n", path, err)
+	}
+}

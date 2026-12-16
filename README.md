@@ -1,12 +1,11 @@
 # Reperio audit agent
 
 **A read-only audit agent for Linux servers and Plesk.** It runs once, looks at the server, and
-writes a single JSON file of facts. It changes nothing, installs nothing and sends nothing over the
-network.
+produces a single JSON document of facts. It changes nothing on the server and installs nothing.
 
 The agent is the part of Reperio that runs on the
-audited server. The JSON file is then imported into the Reperio platform, which scores it and writes
-the audit report. The code is public so that anyone responsible for a server can read exactly what
+audited server. The JSON document goes to the Reperio platform, which scores it and writes the audit
+report: either sent by the agent itself (`run`), or written to a file and imported by hand (`audit`). The code is public so that anyone responsible for a server can read exactly what
 runs on it before allowing it.
 
 ## Guarantees
@@ -14,9 +13,12 @@ runs on it before allowing it.
 - **Read-only.** No setting, package, account, scheduled task or website file is changed, and no
   service is restarted. This is checked on a test server by comparing the disks before and after an
   audit and by tracing every write, connection and SQL statement.
-- **Nothing leaves the server.** In audit mode the agent opens no outbound connection, except to the
-  websites hosted on the server itself (see [Network](#network)). The JSON file stays on the server
-  until you copy it.
+- **Only the audit leaves the server, and only to the platform you name.** With `audit`, nothing is
+  sent: the file stays on the server until you copy it. With `run`, the same document is sent once, over
+  HTTPS, to the platform given on the command line, and nowhere else. Both modes also connect to the
+  websites hosted on the server itself (see [Network](#network)).
+- **Nothing is left behind.** `run` keeps its key in memory only, writes the audit in a private
+  temporary directory, then removes that directory and its own binary.
 - **No personal data, no secret.** E-mail addresses, logins, mail subjects, passwords, keys and
   tokens are never written. Before the file is written, a privacy filter checks every value; if
   anything looks like personal data or a secret, the agent refuses to write the file and prints only
@@ -50,6 +52,29 @@ On a server without Plesk, only the system, security and integrity checks run.
 
 ## Usage
 
+### Sent to a Reperio platform
+
+The platform shows the exact command, with a one-time install code (valid 24 hours) and the checksum of
+the published release:
+
+```bash
+curl -fsSLo /root/reperio-agent https://github.com/lberrezoug/reperio-agent/releases/download/vX.Y.Z/reperio-agent-linux-amd64
+echo "<sha256>  /root/reperio-agent" | sha256sum -c - && chmod 700 /root/reperio-agent
+/root/reperio-agent run --platform https://<platform> --code <code>
+```
+
+1. The checksum check stops a modified binary before it runs. The platform takes the checksum from the
+   release's `SHA256SUMS`, after checking its signature (see [docs/releases.md](docs/releases.md)).
+2. The agent makes an Ed25519 key in memory and enrolls it with the code; the code is then spent.
+3. It runs the audit, then sends the document gzip-compressed and signed with that key (HTTP message
+   signatures, RFC 9421, over the method, the URL and the `Content-Digest` of the body).
+4. It removes its temporary directory and its binary. If the platform cannot be reached, the audit is
+   kept in `/root/reperio-audit.json` (mode 0600) for an import by hand.
+
+The server needs outbound HTTPS to github.com and to the platform; no port is opened.
+
+### Written to a file
+
 Build the binary (see [Development](#development)), copy it to the server, then:
 
 ```bash
@@ -64,7 +89,8 @@ cp agent-linux-amd64 /root/audit/agent
 | `--deep` | Adds the slower integrity checks (`dpkg -V`, scan of website files). |
 | `--only a,b` | Runs only these collectors: `system`, `security`, `integrity`, `plesk`, `web`, `mail`, `database`, `backups`, `apps`, `exposure`, `wordpress`. |
 
-`agent version` prints the version.
+`agent version` prints the version. `agent run` takes `--platform`, `--code` and, for tests, `--keep`
+(the binary is not removed).
 
 | Exit code | Meaning |
 |---|---|
@@ -73,6 +99,8 @@ cp agent-linux-amd64 /root/audit/agent
 | 2 | Usage error |
 | 3 | Refused: personal data or a secret was found (paths printed, never values) |
 | 4 | Stopped: the audit exceeded its time limit (no file is left) |
+| 5 | `run`: enrollment refused or the platform could not be reached (nothing was audited) |
+| 6 | `run`: the audit could not be sent (kept in `/root/reperio-audit.json`) |
 
 Run the audit while the websites have visitors: PHP workers are measured every 5 seconds during the
 whole audit, and a site that never runs PHP during that time cannot be measured.
@@ -132,6 +160,12 @@ staticcheck, gosec, govulncheck against a local copy of the Go vulnerability dat
 Tool versions are pinned.
 
 Test data in `testdata/` comes from a test server and is anonymised with `scripts/anonymize.py`.
+
+## Releases
+
+Each version is built by GitHub Actions and published with `SHA256SUMS`, signed with an Ed25519 key that
+never leaves the maintainer's machine. Public key: [docs/release-key.pub.pem](docs/release-key.pub.pem).
+How to check a release: [docs/releases.md](docs/releases.md).
 
 ## Security
 
