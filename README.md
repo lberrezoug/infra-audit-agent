@@ -57,7 +57,7 @@ On a server without Plesk, only the system, security and integrity checks run.
 The platform shows a one-line command, with a one-time install code (valid 24 hours):
 
 ```bash
-curl -fsSL https://<platform>/install.sh | REPERIO_CODE=XXXX-XXXX-XXXX-XXXX sh
+curl -fsSL https://<platform>/install | REPERIO_CODE=XXXX-XXXX-XXXX-XXXX sh
 ```
 
 The script of the platform downloads the published release from GitHub, checks it, then runs
