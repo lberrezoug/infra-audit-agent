@@ -40,9 +40,9 @@ jobs:
           (cd release && sha256sum reperio-agent-linux-amd64 > SHA256SUMS)
           cat release/SHA256SUMS
 
-      # SHA256SUMS.sig is added afterwards by the maintainer, with a key that never
-      # leaves their machine (see docs/releases.md); the platform refuses an
-      # unsigned version.
+      # The signature of SHA256SUMS is committed afterwards by the maintainer, with a
+      # key that never leaves their machine (docs/releases.md); the platform refuses
+      # an unsigned version.
       - name: GitHub release
         run: |
           gh release create "$GITHUB_REF_NAME" --verify-tag --title "Reperio agent ${GITHUB_REF_NAME#v}" \

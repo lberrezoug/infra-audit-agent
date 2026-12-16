@@ -163,8 +163,8 @@ Test data in `testdata/` comes from a test server and is anonymised with `script
 
 ## Releases
 
-Each version is built by GitHub Actions and published with `SHA256SUMS`, signed with an Ed25519 key that
-never leaves the maintainer's machine. Public key: [docs/release-key.pub.pem](docs/release-key.pub.pem).
+Each version is built by GitHub Actions and published with `SHA256SUMS`; its signature, made with an
+Ed25519 key that never leaves the maintainer's machine, is in `signatures/vX.Y.Z/`. Public key: [docs/release-key.pub.pem](docs/release-key.pub.pem).
 How to check a release: [docs/releases.md](docs/releases.md).
 
 ## Security

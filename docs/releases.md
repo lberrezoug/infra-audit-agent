@@ -9,9 +9,10 @@
    openssl pkeyutl -sign -inkey release-key.pem -rawin -in SHA256SUMS | base64 -w0 > SHA256SUMS.sig
    ```
 
-   and adds `SHA256SUMS.sig` to the release.
+   and commits it to `main` as `signatures/vX.Y.Z/SHA256SUMS.sig`.
 
-Anyone can check a release with the public key `docs/release-key.pub.pem`:
+Anyone can check a release with the public key `docs/release-key.pub.pem`, `SHA256SUMS` from the
+release and `SHA256SUMS.sig` from `signatures/vX.Y.Z/`:
 
 ```bash
 base64 -d SHA256SUMS.sig > sig.bin
