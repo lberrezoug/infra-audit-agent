@@ -28,7 +28,7 @@ type remoteEnv struct {
 	Getenv   func(string) string
 }
 
-var codePattern = regexp.MustCompile(`^[0-9A-Z]{4}(-[0-9A-Z]{4}){5}$`)
+var codePattern = regexp.MustCompile(`^[0-9A-Z]{4}(-[0-9A-Z]{4}){3,5}$`)
 
 // remote enrolls with a one-time code, runs the audit, sends it signed, and
 // removes itself. The key exists only in memory. If the audit cannot be sent

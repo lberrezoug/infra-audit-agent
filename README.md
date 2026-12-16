@@ -54,14 +54,15 @@ On a server without Plesk, only the system, security and integrity checks run.
 
 ### Sent to a Reperio platform
 
-The platform shows the exact command, with a one-time install code (valid 24 hours) and the checksum of
-the published release:
+The platform shows a one-line command, with a one-time install code (valid 24 hours):
 
 ```bash
-curl -fsSLo /root/reperio-agent https://github.com/lberrezoug/reperio-agent/releases/download/vX.Y.Z/reperio-agent-linux-amd64
-echo "<sha256>  /root/reperio-agent" | sha256sum -c - && chmod 700 /root/reperio-agent
-REPERIO_CODE=<code> /root/reperio-agent run --platform https://<platform>
+curl -fsSL https://<platform>/install.sh | REPERIO_CODE=XXXX-XXXX-XXXX-XXXX sh
 ```
+
+The script of the platform downloads the published release from GitHub, checks it, then runs
+`REPERIO_CODE=<code> /root/reperio-agent run --platform https://<platform>`. The code is given in the
+environment, never in an address or an argument.
 
 1. The checksum check stops a modified binary before it runs. The platform takes the checksum from the
    release's `SHA256SUMS`, after checking its signature (see [docs/releases.md](docs/releases.md)).

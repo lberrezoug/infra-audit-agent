@@ -66,6 +66,15 @@ func TestRunSendsAndLeavesNothing(t *testing.T) {
 	}
 }
 
+func TestRunAcceptsAShortCode(t *testing.T) {
+	env, _, srv := remoteSetup(t, 201)
+	defer srv.Close()
+	var out, errb bytes.Buffer
+	if code := remote([]string{"--platform", srv.URL, "--code", "ABCD-EFGH-JKMN-PQRS"}, &out, &errb, env); code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+}
+
 func TestRunReadsTheCodeFromTheEnvironment(t *testing.T) {
 	env, _, srv := remoteSetup(t, 201)
 	defer srv.Close()
