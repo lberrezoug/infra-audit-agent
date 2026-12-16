@@ -60,7 +60,7 @@ the published release:
 ```bash
 curl -fsSLo /root/reperio-agent https://github.com/lberrezoug/reperio-agent/releases/download/vX.Y.Z/reperio-agent-linux-amd64
 echo "<sha256>  /root/reperio-agent" | sha256sum -c - && chmod 700 /root/reperio-agent
-/root/reperio-agent run --platform https://<platform> --code <code>
+REPERIO_CODE=<code> /root/reperio-agent run --platform https://<platform>
 ```
 
 1. The checksum check stops a modified binary before it runs. The platform takes the checksum from the
@@ -89,8 +89,9 @@ cp agent-linux-amd64 /root/audit/agent
 | `--deep` | Adds the slower integrity checks (`dpkg -V`, scan of website files). |
 | `--only a,b` | Runs only these collectors: `system`, `security`, `integrity`, `plesk`, `web`, `mail`, `database`, `backups`, `apps`, `exposure`, `wordpress`. |
 
-`agent version` prints the version. `agent run` takes `--platform`, `--code` and, for tests, `--keep`
-(the binary is not removed).
+`agent version` prints the version. `agent run` takes `--platform`, the code in `REPERIO_CODE` (or `--code`, visible to
+other local users in `ps`) and, for tests, `--keep` (the binary is not removed). The binary is removed
+even when the enrollment fails: download it again with a new code.
 
 | Exit code | Meaning |
 |---|---|

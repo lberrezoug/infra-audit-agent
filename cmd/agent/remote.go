@@ -25,6 +25,7 @@ type remoteEnv struct {
 	Fallback string
 	TempDir  string
 	Client   func(platform string) (*upload.Client, error)
+	Getenv   func(string) string
 }
 
 var codePattern = regexp.MustCompile(`^[0-9A-Z]{4}(-[0-9A-Z]{4}){5}$`)
@@ -36,9 +37,13 @@ func remote(args []string, stdout, stderr io.Writer, env remoteEnv) int {
 	fl := flag.NewFlagSet("run", flag.ContinueOnError)
 	fl.SetOutput(stderr)
 	platform := fl.String("platform", "", "https:// address of the platform")
-	code := fl.String("code", "", "one-time install code")
+	code := fl.String("code", "", "one-time install code (default: $REPERIO_CODE)")
 	keep := fl.Bool("keep", false, "do not remove the agent binary at the end")
-	if err := fl.Parse(args); err != nil || *platform == "" || *code == "" {
+	err := fl.Parse(args)
+	if err == nil && *code == "" {
+		*code = env.Getenv("REPERIO_CODE")
+	}
+	if err != nil || *platform == "" || *code == "" {
 		fmt.Fprint(stderr, usage)
 		return 2
 	}

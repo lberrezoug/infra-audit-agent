@@ -18,7 +18,7 @@ import (
 const usage = `usage:
   agent version
   agent audit --out FILE [--only a,b] [--deep]
-  agent run --platform https://HOST --code CODE [--keep]
+  REPERIO_CODE=CODE agent run --platform https://HOST [--keep]
 `
 
 func main() {
@@ -41,7 +41,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		audit := func(a []string, o, e io.Writer) int {
 			return audit(a, o, e, auditEnv{Run: runner.New(runner.Allowlist()), FS: safefs.NewRoot("/"), Collectors: collectors.All(), Probe: probe.NewLocal()})
 		}
-		return remote(args[1:], stdout, stderr, remoteEnv{Audit: audit, Self: self, Fallback: "/root/reperio-audit.json", TempDir: "/root", Client: upload.New})
+		return remote(args[1:], stdout, stderr, remoteEnv{Audit: audit, Self: self, Fallback: "/root/reperio-audit.json", TempDir: "/root", Client: upload.New, Getenv: os.Getenv})
 	case "version":
 		fmt.Fprintln(stdout, buildinfo.String())
 		return 0

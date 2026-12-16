@@ -35,7 +35,8 @@ func remoteSetup(t *testing.T, sendStatus int) (remoteEnv, string, *httptest.Ser
 			}
 			return map[bool]int{true: 0, false: 1}[os.WriteFile(args[1], []byte(`{"x":1}`), 0o600) == nil]
 		},
-		Self: self, Fallback: filepath.Join(dir, "reperio-audit.json"), TempDir: dir,
+		Getenv: func(string) string { return "" },
+		Self:   self, Fallback: filepath.Join(dir, "reperio-audit.json"), TempDir: dir,
 		Client: func(p string) (*upload.Client, error) {
 			c, err := upload.New(p)
 			if c != nil {
@@ -62,6 +63,16 @@ func TestRunSendsAndLeavesNothing(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "run 9") {
 		t.Fatalf("output: %s", out.String())
+	}
+}
+
+func TestRunReadsTheCodeFromTheEnvironment(t *testing.T) {
+	env, _, srv := remoteSetup(t, 201)
+	defer srv.Close()
+	env.Getenv = func(k string) string { return map[string]string{"REPERIO_CODE": goodCode}[k] }
+	var out, errb bytes.Buffer
+	if code := remote([]string{"--platform", srv.URL}, &out, &errb, env); code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
 	}
 }
 
