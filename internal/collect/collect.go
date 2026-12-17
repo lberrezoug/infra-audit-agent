@@ -31,6 +31,8 @@ type Deps struct {
 	Deep  bool
 	// Procs observes /proc during the whole audit (nil: one observation).
 	Procs *procmem.Background
+	// Progress is told when each collector starts and ends (nil: silent).
+	Progress func(step, total int, name string, done bool, status report.Status, took time.Duration)
 }
 
 // Collector gathers one family of facts.
@@ -85,8 +87,15 @@ func Run(ctx context.Context, d Deps, cs []Collector, env Env) report.Document {
 		Mode:          "audit",
 		Sections:      map[string]report.Section{},
 	}
-	for _, c := range cs {
+	for i, c := range cs {
+		start := time.Now()
+		if d.Progress != nil {
+			d.Progress(i+1, len(cs), c.Name(), false, "", 0)
+		}
 		doc.Sections[c.Name()] = runOne(ctx, d, c, env)
+		if d.Progress != nil {
+			d.Progress(i+1, len(cs), c.Name(), true, doc.Sections[c.Name()].Status, time.Since(start))
+		}
 	}
 	return doc
 }

@@ -73,7 +73,7 @@ func remote(args []string, stdout, stderr io.Writer, env remoteEnv) int {
 		fmt.Fprintf(stderr, "enrollment failed: %v\n", err)
 		return 5
 	}
-	fmt.Fprintf(stdout, "enrolled as %s (%s); auditing, this takes a few minutes...\n", enr.Server, enr.Client)
+	fmt.Fprintf(stdout, "Enrolled as %s (%s). The audit takes a few minutes.\n", enr.Server, enr.Client)
 
 	dir, err := os.MkdirTemp(env.TempDir, "reperio-")
 	if err != nil {
@@ -86,7 +86,7 @@ func remote(args []string, stdout, stderr io.Writer, env remoteEnv) int {
 	if enr.Deep {
 		auditArgs = append(auditArgs, "--deep")
 	}
-	if code := env.Audit(auditArgs, io.Discard, stderr); code != 0 {
+	if code := env.Audit(auditArgs, stdout, stderr); code != 0 {
 		return code
 	}
 	doc, err := os.ReadFile(out) // #nosec G304 -- file this process created in its own private directory
@@ -94,6 +94,7 @@ func remote(args []string, stdout, stderr io.Writer, env remoteEnv) int {
 		fmt.Fprintf(stderr, "cannot read the audit: %v\n", err)
 		return 1
 	}
+	fmt.Fprintf(stdout, "Sending the audit to the platform (%d KB, signed) ... ", len(doc)/1024+1)
 	var run int
 	for attempt := 1; ; attempt++ {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
@@ -105,11 +106,12 @@ func remote(args []string, stdout, stderr io.Writer, env remoteEnv) int {
 		time.Sleep(time.Duration(attempt) * 10 * time.Second)
 	}
 	if err != nil {
+		fmt.Fprintln(stdout, "failed")
 		fmt.Fprintf(stderr, "sending failed: %v\n", err)
 		keepAudit(doc, env.Fallback, stderr)
 		return 6
 	}
-	fmt.Fprintf(stdout, "audit sent (run %d); the agent removes itself\n", run)
+	fmt.Fprintf(stdout, "ok (audit %d)\nRemoving the agent and its temporary files ... done. Nothing is left on this server.\n", run)
 	return 0
 }
 

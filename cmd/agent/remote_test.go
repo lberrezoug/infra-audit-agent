@@ -61,7 +61,7 @@ func TestRunSendsAndLeavesNothing(t *testing.T) {
 	if len(left) != 0 {
 		t.Fatalf("left behind: %v", left)
 	}
-	if !strings.Contains(out.String(), "run 9") {
+	if !strings.Contains(out.String(), "(audit 9)") || !strings.Contains(out.String(), "Nothing is left") {
 		t.Fatalf("output: %s", out.String())
 	}
 }

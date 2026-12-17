@@ -118,7 +118,9 @@ func (c *Client) Send(ctx context.Context, doc []byte, keyID string, priv ed2551
 	digest := "sha-256=:" + base64.StdEncoding.EncodeToString(sum[:]) + ":"
 	params := SignatureParams(c.Now().Unix(), hex.EncodeToString(nonce), keyID)
 	sig := ed25519.Sign(priv, []byte(SignatureBase(http.MethodPost, target, digest, params)))
-	req.Header.Set("Content-Type", "application/json")
+	// An opaque body: web application firewalls in front of the platform do not split it into
+	// thousands of arguments (and refuse it). The signature covers its digest.
+	req.Header.Set("Content-Type", "application/octet-stream")
 	req.Header.Set("Content-Encoding", "gzip")
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Content-Digest", digest)

@@ -56,6 +56,9 @@ func TestEnrollThenSignedSend(t *testing.T) {
 			pub, _ = base64.StdEncoding.DecodeString(in["public_key"])
 			_, _ = w.Write([]byte(`{"key_id":"srv-7-ab12","server":"web-1","client":"ACME","deep":true}`))
 		case "/api/agent/audits":
+			if r.Header.Get("Content-Type") != "application/octet-stream" {
+				t.Errorf("content type %q", r.Header.Get("Content-Type"))
+			}
 			body, _ := io.ReadAll(r.Body)
 			sum := sha256.Sum256(body)
 			digest := "sha-256=:" + base64.StdEncoding.EncodeToString(sum[:]) + ":"

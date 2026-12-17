@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"agent/internal/buildinfo"
 	"agent/internal/collect"
 	"agent/internal/privacy"
 	"agent/internal/probe"
@@ -83,7 +84,9 @@ func audit(args []string, stdout, stderr io.Writer, env auditEnv) int {
 		return 1
 	}
 	finished := startWatchdog(env, *out, stderr)
-	deps := collect.Deps{Run: env.Run, FS: env.FS, Probe: env.Probe, Deep: *deep}
+	detected := collect.Detect(env.FS)
+	announce(stdout, env.FS, detected, buildinfo.Version)
+	deps := collect.Deps{Run: env.Run, FS: env.FS, Probe: env.Probe, Deep: *deep, Progress: progress(stdout)}
 	for _, c := range cs {
 		if c.Name() == "web" {
 			// PHP workers of quiet sites live a few seconds: watch them during the whole audit.
@@ -91,7 +94,7 @@ func audit(args []string, stdout, stderr io.Writer, env auditEnv) int {
 			defer deps.Procs.Stop()
 		}
 	}
-	doc := collect.Run(context.Background(), deps, cs, collect.Detect(env.FS))
+	doc := collect.Run(context.Background(), deps, cs, detected)
 	if !finished() {
 		select {} // the watchdog is removing the file and ending the process
 	}
@@ -101,11 +104,14 @@ func audit(args []string, stdout, stderr io.Writer, env auditEnv) int {
 		fmt.Fprintln(stderr, "cannot write output file: the document cannot be encoded")
 		return 1
 	}
+	fmt.Fprint(stdout, "Checking that no personal data nor secret is in the audit ... ")
 	if bad := privacy.Check(doc); len(bad) > 0 {
+		fmt.Fprintln(stdout, "found")
 		discard(f, *out, stderr)
 		fmt.Fprintf(stderr, "refusing to write: personal data or secrets found at %s\n", strings.Join(bad, ", "))
 		return 3
 	}
+	fmt.Fprintln(stdout, "ok")
 	enc := json.NewEncoder(f)
 	enc.SetIndent("", "  ")
 	if err := enc.Encode(doc); err != nil {
