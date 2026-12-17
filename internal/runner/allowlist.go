@@ -47,6 +47,9 @@ func Allowlist() []Spec {
 		{ID: "dpkg-verify", Path: "/usr/bin/dpkg", Args: []string{"-V"}, Timeout: 180 * time.Second},
 		{ID: "imunify-version", Path: "/usr/bin/imunify-antivirus", Args: []string{"version"}},
 		{ID: "imunify-malicious", Path: "/usr/bin/imunify-antivirus", Args: []string{"malware", "malicious", "list", "--json"}, Timeout: 60 * time.Second},
+		// Imunify360 has the same read-only commands under another name (A VERIFIER on a server with Imunify360).
+		{ID: "imunify360-version", Path: "/usr/bin/imunify360-agent", Args: []string{"version"}},
+		{ID: "imunify360-malicious", Path: "/usr/bin/imunify360-agent", Args: []string{"malware", "malicious", "list", "--json"}, Timeout: 60 * time.Second},
 		// Plesk
 		p("plesk-version", "version"),
 		p("license", "bin", "keyinfo", "--list"),

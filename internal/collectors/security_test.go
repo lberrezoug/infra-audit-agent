@@ -2,8 +2,10 @@ package collectors
 
 import (
 	"context"
+	"strings"
 	"testing"
 
+	"agent/internal/collect"
 	"agent/internal/runner"
 )
 
@@ -30,7 +32,7 @@ func TestSecurityFromLab(t *testing.T) {
 	if f["ssh_failed_24h"] != 352 || f["ssh_password_logins_24h"] == nil {
 		t.Errorf("journal: failed=%v password=%v", f["ssh_failed_24h"], f["ssh_password_logins_24h"])
 	}
-	if f["imunify_version"] != "8.12.1" || f["malicious_files_count"] != 0 {
+	if f["imunify_version"] != "8.12.1" || f["malicious_files_count"] != 0 || f["antivirus"] != "imunify-av" {
 		t.Errorf("imunify: %v %v", f["imunify_version"], f["malicious_files_count"])
 	}
 	pub := 0
@@ -83,5 +85,61 @@ func TestFail2banUnreadableValueIsLeftOut(t *testing.T) {
 	fb := f["fail2ban"].(map[string]any)
 	if _, ok := fb["ban_s"]; ok || fb["max_retry"] != 5 {
 		t.Errorf("fail2ban = %v, want no ban_s and max_retry 5", fb)
+	}
+}
+
+func TestActiveMalware(t *testing.T) {
+	cases := []struct {
+		name string
+		in   string
+		want int
+		ok   bool
+	}{
+		{"lab, nothing found", `{"max_count": 0, "items": [], "malicious_count": 0}`, 0, true},
+		{"found and cleaned", `{"max_count": 3, "items": [{"status": "found"}, {"status": "cleanup_done"}, {"status": "cleanup_removed"}], "malicious_count": 3}`, 1, true},
+		{"unknown status counts", `{"max_count": 1, "items": [{"status": "quarantine_maybe"}]}`, 1, true},
+		{"list cut to one page", `{"max_count": 60, "items": [{"status": "cleanup_done"}, {"status": "found"}]}`, 59, true},
+		{"old format", `{"malicious_count": 4}`, 4, true},
+		{"nothing usable", `{"version": "8"}`, 0, false},
+		{"not json", `oops`, 0, false},
+	}
+	for _, c := range cases {
+		got, ok := activeMalware([]byte(c.in))
+		if got != c.want || ok != c.ok {
+			t.Errorf("%s: got %d %v, want %d %v", c.name, got, ok, c.want, c.ok)
+		}
+	}
+}
+
+func TestAntivirusFound(t *testing.T) {
+	lab := labDeps(t).Run
+	only := func(found map[string]string) collect.Deps {
+		d := labDeps(t)
+		d.Run = runnerFunc(func(ctx context.Context, id string, args ...string) (runner.Result, error) {
+			if strings.HasPrefix(id, "imunify") {
+				out, ok := found[id]
+				if !ok {
+					return runner.Result{}, runner.ErrNotFound
+				}
+				return runner.Result{Stdout: []byte(out)}, nil
+			}
+			return lab.Run(ctx, id, args...)
+		})
+		return d
+	}
+	f, _ := Security{}.Collect(context.Background(), only(nil))
+	if f["antivirus"] != "none" || f["malicious_files_count"] != nil {
+		t.Errorf("no antivirus: %v %v", f["antivirus"], f["malicious_files_count"])
+	}
+	f, _ = Security{}.Collect(context.Background(), only(map[string]string{
+		"imunify360-version": "8.1", "imunify360-malicious": `{"max_count": 1, "items": [{"status": "found"}]}`,
+		"imunify-version": "8.12.1", "imunify-malicious": `{"max_count": 0, "items": []}`,
+	}))
+	if f["antivirus"] != "imunify360" || f["malicious_files_count"] != 1 {
+		t.Errorf("imunify360: %v %v", f["antivirus"], f["malicious_files_count"])
+	}
+	f, _ = Security{}.Collect(context.Background(), only(map[string]string{"imunify-version": "8.12.1"}))
+	if f["antivirus"] != "imunify-av" || f["malicious_files_count"] != nil {
+		t.Errorf("list not readable must stay unknown: %v %v", f["antivirus"], f["malicious_files_count"])
 	}
 }

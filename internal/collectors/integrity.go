@@ -50,7 +50,7 @@ func (c Integrity) Collect(ctx context.Context, d collect.Deps) (map[string]any,
 		for _, s := range r.Sites {
 			sites = append(sites, map[string]any{
 				"domain": s.Domain, "php_files": s.PHPFiles, "suspicious": s.Suspicious,
-				"suspicious_recent_30d": s.SuspiciousRecent, "images_with_php": s.ImagesWithPHP, "skipped_large": s.SkippedLarge, "unreadable": s.Unreadable,
+				"suspicious_recent_30d": s.SuspiciousRecent, "images_with_php": s.ImagesWithPHP, "php_in_static_dirs": s.PHPInStaticDirs, "skipped_large": s.SkippedLarge, "unreadable": s.Unreadable,
 			})
 		}
 		ws["sites"] = sites

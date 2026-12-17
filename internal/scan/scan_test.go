@@ -202,3 +202,47 @@ func TestIsPHP(t *testing.T) {
 		}
 	}
 }
+
+func TestPHPInStaticFolders(t *testing.T) {
+	fsys := fstest.MapFS{
+		// A hacked upload form: shells under uploads, images and css.
+		"var/www/vhosts/app.test/httpdocs/assets/uploads/attachment/x/index.php": file("<?php echo 'fm';", day),
+		"var/www/vhosts/app.test/httpdocs/assets/frontend/img/logs/index.php":    file("<?php echo 'fm';", day),
+		"var/www/vhosts/app.test/httpdocs/assets/common/CSS/migrations/a.phtml":  file("<?php echo 'fm';", day),
+		"var/www/vhosts/app.test/httpdocs/uploads/comment-then-code.php":         file("<?php // x ?><?php system($_GET['c']);", day),
+		// Healthy: code folders, packages, "Silence is golden", guarded data, fonts.
+		"var/www/vhosts/app.test/httpdocs/index.php":                                 file("<?php echo 1;", day),
+		"var/www/vhosts/app.test/httpdocs/@core/vendor/x/css/a.php":                  file("<?php echo 1;", day),
+		"var/www/vhosts/app.test/httpdocs/node_modules/y/images/b.php":               file("<?php echo 1;", day),
+		"var/www/vhosts/app.test/httpdocs/@core/storage/fonts/open-sans.ufm.php":     file("<?php return [];", day),
+		"var/www/vhosts/wp.test/httpdocs/wp-content/uploads/index.php":               file("<?php\n// Silence is golden.\n", day),
+		"var/www/vhosts/wp.test/httpdocs/wp-content/uploads/sec/index.php":           file("<?php /* nothing */ ?>\n", day),
+		"var/www/vhosts/wp.test/httpdocs/wp-content/uploads/sucuri/sucuri-audit.php": file("<?php exit(0); ?>\n{\"log\":1}", day),
+		"var/www/vhosts/wp.test/httpdocs/wp-content/uploads/sucuri/hidden.php":       file("<?php exit; ?>\n<?php system($x);", day),
+		"var/www/vhosts/wp.test/httpdocs/wp-content/plugins/p/assets/settings.php":   file("<?php echo 1;", day),
+	}
+	r := Sites(context.Background(), fsys, now, DefaultLimits)
+	if r.Status != StatusOK {
+		t.Fatalf("status %s", r.Status)
+	}
+	if got := site(r, "app.test").PHPInStaticDirs; got != 4 {
+		t.Errorf("app.test: %d, want 4", got)
+	}
+	if got := site(r, "wp.test").PHPInStaticDirs; got != 1 {
+		t.Errorf("wp.test: %d, want 1 (the code after an exit)", got)
+	}
+}
+
+func TestInStaticDir(t *testing.T) {
+	for p, want := range map[string]bool{
+		"var/www/vhosts/a.test/httpdocs/wp-content/uploads/2026/x.php": true,
+		"var/www/vhosts/a.test/httpdocs/img/x.php":                     true,
+		"var/www/vhosts/a.test/httpdocs/images.php":                    false,
+		"var/www/vhosts/a.test/httpdocs/lib/vendor/css/x.php":          false,
+		"var/www/vhosts/a.test/httpdocs/assets/js/x.php":               false,
+	} {
+		if got := InStaticDir(p); got != want {
+			t.Errorf("%s: %v", p, got)
+		}
+	}
+}

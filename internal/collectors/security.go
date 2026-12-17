@@ -70,17 +70,7 @@ func (Security) Collect(ctx context.Context, d collect.Deps) (map[string]any, er
 			break
 		}
 	}
-	if out, err := run(ctx, d, "imunify-version"); err == nil {
-		f["imunify_version"] = strings.TrimSpace(string(out))
-		if out, err := run(ctx, d, "imunify-malicious"); err == nil {
-			var m struct {
-				MaliciousCount *int `json:"malicious_count"`
-			}
-			if json.Unmarshal(out, &m) == nil && m.MaliciousCount != nil {
-				f["malicious_files_count"] = *m.MaliciousCount
-			}
-		}
-	}
+	antivirus(ctx, d, f)
 	if len(errs) > 0 {
 		return f, errors.New(strings.Join(errs, "; "))
 	}
@@ -334,4 +324,67 @@ func contains(xs []string, v string) bool {
 		}
 	}
 	return false
+}
+
+// imunifyCleaned are the statuses of a detection that is no longer on the
+// site. Source: Imunify malware statuses (A VERIFIER on a server that
+// cleaned a file); any other status counts as still there.
+var imunifyCleaned = map[string]bool{"cleanup_done": true, "cleanup_removed": true, "restored_from_backup": true}
+
+// activeMalware counts the detections of "imunify-antivirus malware
+// malicious list --json" that are still on the server. Without a list of
+// items it falls back to "malicious_count".
+func activeMalware(b []byte) (int, bool) {
+	var m struct {
+		MaliciousCount *int `json:"malicious_count"`
+		MaxCount       int  `json:"max_count"` // detections in all, when the list is cut to one page
+		Items          *[]struct {
+			Status string `json:"status"`
+		} `json:"items"`
+	}
+	if json.Unmarshal(b, &m) != nil {
+		return 0, false
+	}
+	if m.Items == nil {
+		if m.MaliciousCount == nil {
+			return 0, false
+		}
+		return *m.MaliciousCount, true
+	}
+	n := 0
+	for _, it := range *m.Items {
+		if !imunifyCleaned[it.Status] {
+			n++
+		}
+	}
+	if rest := m.MaxCount - len(*m.Items); rest > 0 {
+		n += rest // not listed: counted as still there
+	}
+	return n, true
+}
+
+// antivirus reads the malware scanner of the server: ImunifyAV or Imunify360.
+// "antivirus" is "none" only when neither is installed; a scanner that is
+// installed but cannot be read leaves "malicious_files_count" out (unknown).
+func antivirus(ctx context.Context, d collect.Deps, f map[string]any) {
+	for _, av := range []struct{ name, version, list string }{
+		{"imunify360", "imunify360-version", "imunify360-malicious"},
+		{"imunify-av", "imunify-version", "imunify-malicious"},
+	} {
+		out, err := run(ctx, d, av.version)
+		if errors.Is(err, runner.ErrNotFound) {
+			continue
+		}
+		f["antivirus"] = av.name
+		if err == nil {
+			f["imunify_version"] = strings.TrimSpace(string(out))
+		}
+		if out, err := run(ctx, d, av.list); err == nil {
+			if n, ok := activeMalware(out); ok {
+				f["malicious_files_count"] = n
+			}
+		}
+		return
+	}
+	f["antivirus"] = "none"
 }

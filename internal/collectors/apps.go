@@ -113,13 +113,7 @@ func hostedSites(ctx context.Context, d collect.Deps) (map[string]hostedSite, []
 		domains = append(domains, dom)
 		if info, err := run(ctx, d, "site-info", dom); err == nil {
 			kv := colonPairs(info)
-			s := hostedSite{ip: firstIP(kv["IP Address"]), hosting: "unknown", ssl: kv["SSL/TLS support"] == "On"}
-			switch ht := kv["Hosting type"]; {
-			case ht == "Physical hosting":
-				s.hosting = "physical"
-			case ht != "":
-				s.hosting = "none"
-			}
+			s := hostedSite{ip: firstIP(kv["IP Address"]), hosting: hostingKind(info), ssl: kv["SSL/TLS support"] == "On"}
 			if m := wwwRootRe.FindSubmatch(info); m != nil {
 				s.root = strings.TrimPrefix(string(m[1]), "/")
 			}
@@ -127,6 +121,38 @@ func hostedSites(ctx context.Context, d collect.Deps) (map[string]hostedSite, []
 		}
 	}
 	return sites, domains
+}
+
+// hostingKind reads the hosting of a domain from "plesk bin site --info":
+// "physical", "none" (forwarding, or a domain registered without hosting,
+// whose "Hosting" block is empty) or "unknown" (an output not understood).
+func hostingKind(info []byte) string {
+	kv := colonPairs(info)
+	switch ht := kv["Hosting type"]; {
+	case ht == "Physical hosting":
+		return "physical"
+	case ht != "":
+		return "none"
+	}
+	lines := strings.Split(string(info), "\n")
+	for i := 0; i+1 < len(lines); i++ {
+		if strings.TrimSpace(lines[i]) != "Hosting" || !strings.HasPrefix(strings.TrimSpace(lines[i+1]), "===") {
+			continue
+		}
+		for _, l := range lines[i+2:] {
+			l = strings.TrimSpace(l)
+			switch {
+			case l == "":
+				continue
+			case strings.HasPrefix(l, "==="):
+				return "none" // the next block starts: this one is empty
+			case strings.Contains(l, ":"):
+				return "unknown" // a field this agent does not know
+			}
+		}
+		return "none"
+	}
+	return "unknown"
 }
 
 func sortedKeys(m map[string]hostedSite) []string {

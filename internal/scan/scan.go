@@ -4,6 +4,7 @@
 package scan
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -11,6 +12,7 @@ import (
 	"path"
 	"regexp"
 	"sort"
+	"strings"
 	"time"
 
 	"agent/internal/runner"
@@ -47,8 +49,9 @@ type Site struct {
 	Suspicious       int    `json:"suspicious"`
 	SuspiciousRecent int    `json:"suspicious_recent_30d"`
 	ImagesWithPHP    int    `json:"images_with_php"`
-	SkippedLarge     int    `json:"skipped_large"` // read in part (head and tail)
-	Unreadable       int    `json:"unreadable"`    // files or directories that could not be read
+	PHPInStaticDirs  int    `json:"php_in_static_dirs"` // PHP under uploads, images or css
+	SkippedLarge     int    `json:"skipped_large"`      // read in part (head and tail)
+	Unreadable       int    `json:"unreadable"`         // files or directories that could not be read
 }
 
 // Result of a scan. Sites is nil unless Status is "ok".
@@ -75,7 +78,48 @@ var (
 	blobLine = regexp.MustCompile(`(?im)^.*\b(eval|base64_decode|gzinflate|gzuncompress|str_rot13)\s*\(.*[A-Za-z0-9+/]{1000}.*$|^.*[A-Za-z0-9+/]{1000}.*\b(eval|base64_decode|gzinflate|gzuncompress|str_rot13)\s*\(.*$`)
 	longBlob = regexp.MustCompile(`[A-Za-z0-9+/]{1000}`)
 	phpOpen  = regexp.MustCompile(`<\?(php|=)`)
+
+	// A file that only holds comments ("Silence is golden"), put by many
+	// plugins in every folder to stop directory listings.
+	commentOnly = regexp.MustCompile(`^\s*<\?php\s*(//[^\n]*\s*|#[^\n]*\s*|/\*[\s\S]*?\*/\s*)*(\?>\s*)?$`)
+	// A data file guarded by an exit, as security plugins keep their logs.
+	exitGuard = regexp.MustCompile(`^\s*<\?php\s*(exit|die)\s*(\(\s*[0-9]*\s*\))?\s*;?\s*\?>`)
 )
+
+// harmless reports whether PHP in a static folder is one of the known
+// healthy forms: comments only, or data behind an exit with no other code.
+func harmless(b []byte) bool {
+	// A "//" or "#" comment ends at "?>": a second "<?" would be code.
+	if bytes.Count(b, []byte("<?")) == 1 && commentOnly.Match(b) {
+		return true
+	}
+	loc := exitGuard.FindIndex(b)
+	return loc != nil && !bytes.Contains(b[loc[1]:], []byte("<?"))
+}
+
+// staticDirs are folders that hold files for visitors, never code: PHP in
+// them is how the shells of a hacked upload form are left. "fonts", "cache"
+// and "assets" are left out: healthy code keeps PHP there (font metrics,
+// cache plugins, plugin assets).
+var staticDirs = map[string]bool{"uploads": true, "upload": true, "images": true, "img": true, "css": true}
+
+// skipDirs hold third-party packages, outside the site's own folders.
+var skipDirs = map[string]bool{"vendor": true, "node_modules": true}
+
+// InStaticDir reports whether a path below a site has a static folder among
+// its parents, outside third-party packages.
+func InStaticDir(p string) bool {
+	dirs := strings.Split(path.Dir(p), "/")
+	found := false
+	for _, d := range dirs {
+		l := strings.ToLower(d)
+		if skipDirs[l] {
+			return false
+		}
+		found = found || staticDirs[l]
+	}
+	return found
+}
 
 // IsPHP reports whether a file name has an extension that PHP may run
 // (.php, .php3 to .php8, .pht, .phtml, .phar).
@@ -148,6 +192,9 @@ func Sites(ctx context.Context, fsys fs.FS, now time.Time, l Limits) Result {
 				}
 			case isImg && phpOpen.Match(b):
 				s.ImagesWithPHP++
+			}
+			if isPHP && InStaticDir(p) && !harmless(b) {
+				s.PHPInStaticDirs++
 			}
 			return nil
 		})

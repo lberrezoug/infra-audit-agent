@@ -63,7 +63,7 @@ func (w Web) Collect(ctx context.Context, d collect.Deps) (map[string]any, error
 	if out, err := run(ctx, d, "domains"); err == nil {
 		sites := []any{}
 		for _, dom := range strings.Fields(string(out)) {
-			sites = append(sites, site(ctx, d, dom, usage, handlers, now()))
+			sites = append(sites, site(ctx, d, dom, usage, usageOK, handlers, now()))
 		}
 		f["sites"] = sites
 	} else {
@@ -93,14 +93,21 @@ func (w Web) Collect(ctx context.Context, d collect.Deps) (map[string]any, error
 	return f, collect.Partial(notes...)
 }
 
-func site(ctx context.Context, d collect.Deps, dom string, usage map[string]string, handlers map[string]map[string]any, now time.Time) map[string]any {
+// site reads one domain. "hosting" tells a website from a domain registered
+// without hosting; "php" is false only when every PHP handler could be read
+// and none serves the domain.
+func site(ctx context.Context, d collect.Deps, dom string, usage map[string]string, usageOK bool, handlers map[string]map[string]any, now time.Time) map[string]any {
 	s := map[string]any{"domain": dom}
 	ip := ""
 	if id, ok := usage[dom]; ok {
+		s["php"] = true
 		s["php_handler"] = id
 		s["php_version"] = handlers[id]["short_version"]
+	} else if usageOK {
+		s["php"] = false
 	}
 	if out, err := run(ctx, d, "site-info", dom); err == nil {
+		s["hosting"] = hostingKind(out)
 		kv := colonPairs(out)
 		s["ssl"] = kv["SSL/TLS support"] == "On"
 		s["https_redirect"] = kv["Permanent SEO-safe 301 redirect from HTTP to HTTPS"] == "On"
