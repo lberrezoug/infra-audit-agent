@@ -353,6 +353,12 @@ var mpmLoadRe = regexp.MustCompile(`^mpm_(event|worker|prefork)\.load$`)
 func apacheMPM(fsys fs.FS) map[string]any {
 	entries, err := fs.ReadDir(fsys, "etc/apache2/mods-enabled")
 	if err != nil {
+		// Red Hat family: the MPM is the LoadModule line left uncommented.
+		if b, err := fs.ReadFile(fsys, "etc/httpd/conf.modules.d/00-mpm.conf"); err == nil {
+			if m := regexp.MustCompile(`(?m)^\s*LoadModule\s+mpm_(event|worker|prefork)_module\s`).FindSubmatch(b); m != nil {
+				return map[string]any{"mpm": string(m[1])}
+			}
+		}
 		return nil
 	}
 	for _, e := range entries {

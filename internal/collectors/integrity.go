@@ -221,20 +221,24 @@ func sshKeyFacts(fsys fs.FS, users map[string]string, usersOK bool, now time.Tim
 var systemDirs = regexp.MustCompile(`^/(usr/)?(bin|sbin|lib|lib32|lib64|libx32|libexec)/`)
 
 func packageFacts(ctx context.Context, d collect.Deps) map[string]any {
+	id := "dpkg-verify"
 	if _, err := fs.Stat(d.FS, "usr/bin/dpkg"); err != nil {
-		return map[string]any{"status": "not_applicable"} // rpm -Va: to be verified
+		if _, err := fs.Stat(d.FS, "usr/bin/rpm"); err != nil {
+			return map[string]any{"status": "not_applicable"}
+		}
+		id = "rpm-verify" // same line format, seen on AlmaLinux 8 and 9
 	}
-	res, err := d.Run.Run(ctx, "dpkg-verify")
-	// dpkg -V returned 0 on the lab even with changed files; accept 1 too.
+	res, err := d.Run.Run(ctx, id)
+	// dpkg -V returned 0 on the lab even with changed files; rpm -Va returns 1 when a file differs.
 	if err != nil || res.Truncated || (res.ExitCode != 0 && res.ExitCode != 1) {
 		return map[string]any{"status": "error"}
 	}
 	return parseDpkgVerify(res.Stdout)
 }
 
-// parseDpkgVerify reads "dpkg -V" lines: nine check characters (the third is
-// "5" when the MD5 sum differs) or "missing", an optional "c" for
-// configuration files, then the path.
+// parseDpkgVerify reads "dpkg -V" or "rpm -Va" lines: nine check characters
+// (the third is "5" when the digest differs) or "missing", an optional file
+// attribute ("c" for configuration files; rpm also has d, g, l, r), then the path.
 func parseDpkgVerify(b []byte) map[string]any {
 	system, other, conf, missing := 0, 0, 0, 0
 	for _, l := range strings.Split(string(b), "\n") {

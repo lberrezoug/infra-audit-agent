@@ -47,6 +47,18 @@ func (Security) Collect(ctx context.Context, d collect.Deps) (map[string]any, er
 	if fb := fail2ban(ctx, d); fb != nil {
 		f["fail2ban"] = fb
 	}
+	if _, err := fs.Stat(d.FS, "usr/sbin/firewalld"); err == nil {
+		// firewalld filters through nftables, which "iptables -S" does not show.
+		if res, err := d.Run.Run(ctx, "unit-active", "firewalld"); err == nil && !res.Truncated {
+			f["firewalld_active"] = strings.TrimSpace(string(res.Stdout)) == "active"
+		}
+		// The default zone decides what an unlisted connection meets ("trusted" lets all in).
+		if b, err := fs.ReadFile(d.FS, "etc/firewalld/firewalld.conf"); err == nil {
+			if m := regexp.MustCompile(`(?m)^\s*DefaultZone\s*=\s*([a-z0-9_-]{1,32})\s*$`).FindSubmatch(b); m != nil {
+				f["firewalld_zone"] = string(m[1])
+			}
+		}
+	}
 	if out, err := run(ctx, d, "iptables-rules"); err == nil {
 		f["firewall"] = parseIptables(out)
 	}

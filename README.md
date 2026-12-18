@@ -59,8 +59,11 @@ On a server without Plesk, only the `system` module runs.
 ## Requirements
 
 - Linux on x86-64, run as `root` (most Plesk commands require it).
-- Tested on Ubuntu 24.04 with Plesk Obsidian 18.0. Other distributions and versions may report some
-  facts as unknown: a missing fact is written as unknown, it never stops the audit.
+- Tested on Ubuntu 24.04 with Plesk Obsidian 18.0. On the Red Hat family (AlmaLinux, Rocky, CentOS
+  Stream), updates are read with `dnf` from its local cache (`dnf -C`: nothing is downloaded), changed
+  system files with `rpm -Va`, the reboot need with `needs-restarting -r` and firewalld with
+  `systemctl is-active`; these formats were checked on AlmaLinux 8 and 9.
+- A missing fact is written as unknown, it never stops the audit.
 
 ## Usage
 
@@ -134,8 +137,8 @@ Nothing else of the agent remains on the server.
 Measured on a 4-CPU test server with 5 websites and `--deep`: 2 to 3 minutes, 120 MB of memory,
 19 % of the processors on average. The websites answered as fast as without the audit.
 
-The tools the agent runs leave their usual traces, as when an administrator uses Plesk: Plesk, APT
-and Imunify logs, Plesk and WP Toolkit caches, Plesk usage counters, and website and firewall logs
+The tools the agent runs leave their usual traces, as when an administrator uses Plesk: Plesk, APT,
+DNF and Imunify logs, Plesk and WP Toolkit caches, Plesk usage counters, and website and firewall logs
 for the probes described below. The details are in
 [docs/running-an-audit.md](docs/running-an-audit.md).
 

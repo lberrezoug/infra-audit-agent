@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"agent/internal/collect"
 )
@@ -73,6 +74,9 @@ func (System) Collect(ctx context.Context, d collect.Deps) (map[string]any, erro
 	}
 	if out, err := run(ctx, d, "unit-enabled", "unattended-upgrades"); err == nil {
 		f["auto_updates_enabled"] = strings.TrimSpace(string(out)) == "enabled"
+	}
+	if _, err := fs.Stat(d.FS, "usr/bin/dnf"); err == nil {
+		rhelUpdates(ctx, d, f)
 	}
 	if out, err := run(ctx, d, "apt-simulate"); err == nil {
 		total, byOrigin, security := parseAptSimulation(out)
@@ -201,4 +205,119 @@ func parseAptSimulation(b []byte) (total int, byOrigin map[string]int, security 
 		byOrigin[name]++
 	}
 	return total, byOrigin, security
+}
+
+// rhelUpdates reads, on the Red Hat family, the updates known to the local
+// dnf cache (never refreshed by the agent), automatic updates and whether a
+// reboot is needed. A missing cache leaves the counts out (unknown).
+func rhelUpdates(ctx context.Context, d collect.Deps, f map[string]any) {
+	// dnf -C answers from a cache that may be old: past a week, the counts would
+	// hide newer updates, so they are left out (unknown).
+	age, ok := dnfCacheAge(d.FS)
+	if ok {
+		f["updates_cache_age_h"] = int(age.Hours())
+	}
+	fresh := ok && age <= 7*24*time.Hour
+	if !fresh {
+		rhelAutoAndReboot(ctx, d, f)
+		return
+	}
+	if res, err := d.Run.Run(ctx, "dnf-check-update"); err == nil && !res.Truncated {
+		// man dnf: check-update exits with 100 when updates are available, 0 when none.
+		switch res.ExitCode {
+		case 0:
+			f["updates_total"] = 0
+		case 100:
+			f["updates_total"] = countDnfUpdates(res.Stdout)
+		}
+	}
+	if out, err := run(ctx, d, "dnf-security"); err == nil {
+		f["updates_security"] = countDnfSecurity(out)
+	}
+	rhelAutoAndReboot(ctx, d, f)
+}
+
+// dnfCacheAge is the age of the oldest repository metadata in the dnf cache
+// (var/cache/dnf/<repo>/repodata/repomd.xml, seen on AlmaLinux 8 and 9).
+func dnfCacheAge(fsys fs.FS) (time.Duration, bool) {
+	files, _ := fs.Glob(fsys, "var/cache/dnf/*/repodata/repomd.xml")
+	var oldest time.Time
+	for _, name := range files {
+		info, err := fs.Stat(fsys, name)
+		if err != nil {
+			continue
+		}
+		if oldest.IsZero() || info.ModTime().Before(oldest) {
+			oldest = info.ModTime()
+		}
+	}
+	if oldest.IsZero() {
+		return 0, false
+	}
+	return time.Since(oldest), true
+}
+
+// rhelAutoAndReboot reads dnf-automatic and needs-restarting.
+func rhelAutoAndReboot(ctx context.Context, d collect.Deps, f map[string]any) {
+	if b, err := fs.ReadFile(d.FS, "etc/dnf/automatic.conf"); err == nil {
+		apply := regexp.MustCompile(`(?m)^\s*apply_updates\s*=\s*(yes|true|1)\s*$`).Match(b)
+		install := unitEnabled(ctx, d, "dnf-automatic-install.timer")
+		f["auto_updates_enabled"] = install || (apply && unitEnabled(ctx, d, "dnf-automatic.timer"))
+	}
+	if res, err := d.Run.Run(ctx, "needs-restarting"); err == nil && !res.Truncated {
+		// man needs-restarting: with -r, exit code 1 when a reboot is needed, 0 otherwise.
+		switch res.ExitCode {
+		case 0:
+			f["reboot_required"] = f["reboot_required"] == true
+		case 1:
+			f["reboot_required"] = true
+		}
+	}
+}
+
+func unitEnabled(ctx context.Context, d collect.Deps, unit string) bool {
+	out, err := run(ctx, d, "unit-enabled", unit)
+	return err == nil && strings.TrimSpace(string(out)) == "enabled"
+}
+
+// dnfUpdateRe is one line of "dnf check-update": name.arch, version, repository.
+var dnfUpdateRe = regexp.MustCompile(`^(\S+)\.(\w+)\s+\S+\s+\S+\s*$`)
+
+// countDnfUpdates counts the packages listed by "dnf check-update", up to the
+// "Obsoleting Packages" part, which repeats some of them.
+func countDnfUpdates(b []byte) int {
+	n := 0
+	lines := strings.Split(string(b), "\n")
+	for i, l := range lines {
+		if strings.HasPrefix(l, "Obsoleting") {
+			break
+		}
+		switch {
+		case dnfUpdateRe.MatchString(l):
+			n++
+		case len(strings.Fields(l)) == 1 && strings.Contains(l, ".") && i+1 < len(lines) && len(strings.Fields(lines[i+1])) == 2:
+			n++ // a long name printed alone, version and repository on the next line
+		}
+	}
+	return n
+}
+
+// countDnfSecurity counts the packages with a security advisory in
+// "dnf updateinfo list --security" lines: advisory, "Severity/Sec.",
+// name-[epoch:]version-release.arch. A package named by several advisories
+// counts once.
+func countDnfSecurity(b []byte) int {
+	names := map[string]bool{}
+	for _, l := range strings.Split(string(b), "\n") {
+		fl := strings.Fields(l)
+		if len(fl) != 3 || !strings.HasSuffix(fl[1], "/Sec.") {
+			continue
+		}
+		parts := strings.Split(fl[2], "-")
+		if len(parts) < 3 {
+			continue
+		}
+		names[strings.Join(parts[:len(parts)-2], "-")] = true
+	}
+	return len(names)
 }

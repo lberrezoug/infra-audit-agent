@@ -46,6 +46,13 @@ func Allowlist() []Spec {
 		{ID: "ip6tables-rules", Path: "/usr/sbin/ip6tables", Args: []string{"-S"}},
 		{ID: "listening", Path: "/usr/bin/ss", Args: []string{"-tulnH"}},
 		{ID: "ssh-journal", Path: "/usr/bin/journalctl", Args: []string{"--since", "-24h", "--no-pager", "-q", "-o", "short-iso", "-u", "{}"}, ExtraPattern: unitPattern},
+		// Red Hat family (man dnf, man needs-restarting, man rpm); formats seen
+		// on AlmaLinux 8 and 9. "-C" reads the local cache only: nothing is downloaded.
+		{ID: "dnf-security", Path: "/usr/bin/dnf", Args: []string{"-C", "-q", "updateinfo", "list", "--security"}, Timeout: 120 * time.Second},
+		{ID: "dnf-check-update", Path: "/usr/bin/dnf", Args: []string{"-C", "-q", "check-update"}, Timeout: 120 * time.Second},
+		{ID: "needs-restarting", Path: "/usr/bin/needs-restarting", Args: []string{"-r"}},
+		{ID: "unit-active", Path: "/usr/bin/systemctl", Args: []string{"is-active", "{}"}, ExtraPattern: tokenPattern},
+		{ID: "rpm-verify", Path: "/usr/bin/rpm", Args: []string{"-Va"}, Timeout: 600 * time.Second},
 		{ID: "dpkg-verify", Path: "/usr/bin/dpkg", Args: []string{"-V"}, Timeout: 180 * time.Second},
 		{ID: "imunify-version", Path: "/usr/bin/imunify-antivirus", Args: []string{"version"}},
 		{ID: "imunify-malicious", Path: "/usr/bin/imunify-antivirus", Args: []string{"malware", "malicious", "list", "--json"}, Timeout: 60 * time.Second},
