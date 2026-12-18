@@ -30,6 +30,8 @@ func Allowlist() []Spec {
 	return []Spec{
 		// System
 		{ID: "uname-r", Path: "/usr/bin/uname", Args: []string{"-r"}},
+		// man systemd-detect-virt: prints the virtualization type, or "none" (exit 1).
+		{ID: "detect-virt", Path: "/usr/bin/systemd-detect-virt"},
 		{ID: "failed-units", Path: "/usr/bin/systemctl", Args: []string{"--failed", "--no-legend", "--plain"}},
 		{ID: "unit-enabled", Path: "/usr/bin/systemctl", Args: []string{"is-enabled", "{}"}, ExtraPattern: tokenPattern},
 		{ID: "ntp-synced", Path: "/usr/bin/timedatectl", Args: []string{"show", "-p", "NTPSynchronized"}},

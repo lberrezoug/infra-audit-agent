@@ -132,8 +132,7 @@ func TestAntivirusFound(t *testing.T) {
 		t.Errorf("no antivirus: %v %v", f["antivirus"], f["malicious_files_count"])
 	}
 	f, _ = Security{}.Collect(context.Background(), only(map[string]string{
-		"imunify360-version": "8.1", "imunify360-malicious": `{"max_count": 1, "items": [{"status": "found"}]}`,
-		"imunify-version": "8.12.1", "imunify-malicious": `{"max_count": 0, "items": []}`,
+		"imunify360-version": "8.1", "imunify360-malicious": `{"max_count": 1, "items": [{"status": "found"}], "license": {"license_type": "imunify360"}}`,
 	}))
 	if f["antivirus"] != "imunify360" || f["malicious_files_count"] != 1 {
 		t.Errorf("imunify360: %v %v", f["antivirus"], f["malicious_files_count"])
@@ -141,5 +140,28 @@ func TestAntivirusFound(t *testing.T) {
 	f, _ = Security{}.Collect(context.Background(), only(map[string]string{"imunify-version": "8.12.1"}))
 	if f["antivirus"] != "imunify-av" || f["malicious_files_count"] != nil {
 		t.Errorf("list not readable must stay unknown: %v %v", f["antivirus"], f["malicious_files_count"])
+	}
+}
+
+func TestImunifyAVWithItsImunify360Link(t *testing.T) {
+	// The lab: imunify360-agent is a link to imunify-antivirus; the license says ImunifyAV.
+	list := `{"max_count": 0, "items": [], "malicious_count": 0, "license": {"id": "IMUNIFYAV", "license_type": "imunifyAV"}}`
+	d := labDeps(t)
+	lab := d.Run
+	d.Run = runnerFunc(func(ctx context.Context, id string, args ...string) (runner.Result, error) {
+		switch id {
+		case "imunify-version", "imunify360-version":
+			return runner.Result{Stdout: []byte("8.12.1")}, nil
+		case "imunify-malicious", "imunify360-malicious":
+			return runner.Result{Stdout: []byte(list)}, nil
+		}
+		return lab.Run(ctx, id, args...)
+	})
+	f, _ := Security{}.Collect(context.Background(), d)
+	if f["antivirus"] != "imunify-av" || f["malicious_files_count"] != 0 {
+		t.Errorf("got %v %v", f["antivirus"], f["malicious_files_count"])
+	}
+	if imunifyProduct([]byte(`{"license": {"license_type": "Imunify360"}}`)) != "imunify360" || imunifyProduct([]byte(`{}`)) != "" {
+		t.Error("product")
 	}
 }

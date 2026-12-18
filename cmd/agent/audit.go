@@ -15,9 +15,11 @@ import (
 
 	"agent/internal/buildinfo"
 	"agent/internal/collect"
+	"agent/internal/inventory"
 	"agent/internal/privacy"
 	"agent/internal/probe"
 	"agent/internal/procmem"
+	"agent/internal/report"
 	"agent/internal/runner"
 )
 
@@ -25,7 +27,8 @@ import (
 type auditEnv struct {
 	Run        runner.Runner
 	FS         fs.FS
-	Collectors []collect.Collector
+	Collectors []collect.Collector // used when Modules is nil (tests)
+	Modules    []collect.Module
 	Probe      probe.Prober
 	// Watchdog bounds the whole audit (0: collect.GlobalTimeout plus
 	// watchdogMargin); Exit ends the process when it fires (nil: os.Exit).
@@ -50,16 +53,26 @@ func audit(args []string, stdout, stderr io.Writer, env auditEnv) int {
 		fmt.Fprint(stderr, usage)
 		return 2
 	}
-	cs := env.Collectors
+	want := map[string]bool{}
 	if *only != "" {
-		want := map[string]bool{}
 		for _, n := range strings.Split(*only, ",") {
 			want[strings.TrimSpace(n)] = true
 		}
+	}
+	cs, mods := env.Collectors, env.Modules
+	if mods != nil {
+		cs = nil
+		for _, m := range mods {
+			cs = append(cs, m.Collectors...)
+		}
+	}
+	if len(want) > 0 {
+		keep := map[string]bool{}
 		var sel []collect.Collector
 		for _, c := range cs {
 			if want[c.Name()] {
 				sel = append(sel, c)
+				keep[c.Name()] = true
 				delete(want, c.Name())
 			}
 		}
@@ -75,7 +88,7 @@ func audit(args []string, stdout, stderr io.Writer, env auditEnv) int {
 			fmt.Fprint(stderr, usage)
 			return 2
 		}
-		cs = sel
+		cs, mods = sel, onlyCollectors(mods, keep)
 	}
 	// Create the file first: an existing file is never touched.
 	f, err := os.OpenFile(*out, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
@@ -84,8 +97,6 @@ func audit(args []string, stdout, stderr io.Writer, env auditEnv) int {
 		return 1
 	}
 	finished := startWatchdog(env, *out, stderr)
-	detected := collect.Detect(env.FS)
-	announce(stdout, env.FS, detected, buildinfo.Version)
 	deps := collect.Deps{Run: env.Run, FS: env.FS, Probe: env.Probe, Deep: *deep, Progress: progress(stdout)}
 	for _, c := range cs {
 		if c.Name() == "web" {
@@ -94,7 +105,16 @@ func audit(args []string, stdout, stderr io.Writer, env auditEnv) int {
 			defer deps.Procs.Stop()
 		}
 	}
-	doc := collect.Run(context.Background(), deps, cs, detected)
+	var doc report.Document
+	if mods != nil {
+		inv := inventory.Take(context.Background(), env.FS, env.Run)
+		announce(stdout, inv, mods, buildinfo.Version)
+		doc = collect.RunModules(context.Background(), deps, mods, inv)
+	} else {
+		detected := collect.Detect(env.FS)
+		announceEnv(stdout, env.FS, detected, buildinfo.Version)
+		doc = collect.Run(context.Background(), deps, cs, detected)
+	}
 	if !finished() {
 		select {} // the watchdog is removing the file and ending the process
 	}
@@ -174,4 +194,26 @@ func startWatchdog(env auditEnv, out string, stderr io.Writer) func() bool {
 		done = true
 		return !fired
 	}
+}
+
+// onlyCollectors keeps, in each module, the collectors named in keep, and
+// drops the modules left empty.
+func onlyCollectors(mods []collect.Module, keep map[string]bool) []collect.Module {
+	if mods == nil {
+		return nil
+	}
+	out := []collect.Module{}
+	for _, m := range mods {
+		var cs []collect.Collector
+		for _, c := range m.Collectors {
+			if keep[c.Name()] {
+				cs = append(cs, c)
+			}
+		}
+		if cs != nil {
+			m.Collectors = cs
+			out = append(out, m)
+		}
+	}
+	return out
 }

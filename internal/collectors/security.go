@@ -364,12 +364,15 @@ func activeMalware(b []byte) (int, bool) {
 }
 
 // antivirus reads the malware scanner of the server: ImunifyAV or Imunify360.
-// "antivirus" is "none" only when neither is installed; a scanner that is
-// installed but cannot be read leaves "malicious_files_count" out (unknown).
+// ImunifyAV also installs "imunify360-agent" as a link to its own command
+// (seen on the lab), so the product is read from the license of the list,
+// not from the command name. "antivirus" is "none" only when neither command
+// is installed; a scanner that is installed but cannot be read leaves
+// "malicious_files_count" out (unknown).
 func antivirus(ctx context.Context, d collect.Deps, f map[string]any) {
 	for _, av := range []struct{ name, version, list string }{
-		{"imunify360", "imunify360-version", "imunify360-malicious"},
 		{"imunify-av", "imunify-version", "imunify-malicious"},
+		{"imunify360", "imunify360-version", "imunify360-malicious"},
 	} {
 		out, err := run(ctx, d, av.version)
 		if errors.Is(err, runner.ErrNotFound) {
@@ -383,8 +386,28 @@ func antivirus(ctx context.Context, d collect.Deps, f map[string]any) {
 			if n, ok := activeMalware(out); ok {
 				f["malicious_files_count"] = n
 			}
+			if p := imunifyProduct(out); p != "" {
+				f["antivirus"] = p
+			}
 		}
 		return
 	}
 	f["antivirus"] = "none"
+}
+
+// imunifyProduct reads the product from the license of a malware list:
+// "imunifyAV" (seen on the lab) or a type naming Imunify360 (A VERIFIER).
+func imunifyProduct(b []byte) string {
+	var m struct {
+		License struct {
+			Type string `json:"license_type"`
+		} `json:"license"`
+	}
+	if json.Unmarshal(b, &m) != nil || m.License.Type == "" {
+		return ""
+	}
+	if strings.Contains(strings.ToLower(m.License.Type), "360") {
+		return "imunify360"
+	}
+	return "imunify-av"
 }

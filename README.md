@@ -30,11 +30,23 @@ runs on it before allowing it.
 
 ## What it checks
 
+The agent first takes a short **inventory** of the server: physical or virtual machine, system family
+(Debian/Ubuntu or Red Hat), software that manages part of the server (Plesk, Docker, Imunify, Fail2ban,
+cloud-init...), main services and local firewall tools. It then runs the **audit modules** that apply:
+
+| Module | Sections | Runs when |
+|---|---|---|
+| `system` | `system`, `security`, `integrity` | always |
+| `plesk` | `plesk`, `backups` | Plesk is installed |
+| `mail` | `mail` | Plesk and Postfix are installed |
+| `database` | `database` | Plesk and MariaDB/MySQL are installed |
+| `sites` | `wordpress`, `apps`, `exposure`, `web` | Plesk is installed |
+
 | Area | Examples |
 |---|---|
 | System | OS version, pending security updates, reboot required, disks, memory, time sync, failed services |
 | Security | SSH settings, firewall, Fail2ban, extra root accounts, recent SSH keys, suspicious scheduled tasks |
-| Integrity (`--deep`) | altered system packages, web shells and PHP hidden in images in website files |
+| Integrity (`--deep`) | altered system packages, web shells, PHP hidden in images or placed in upload, image and style folders of websites |
 | Plesk | version, license, automatic updates, two-factor authentication of administrators, ModSecurity, Advisor |
 | Websites | PHP versions and settings, certificates, HTTPS redirect, exposed files, security headers |
 | Applications | WordPress (through WP Toolkit), Laravel and Node.js: versions, debug mode, public package versions |
@@ -42,7 +54,7 @@ runs on it before allowing it.
 | Database | MariaDB version, memory settings, accounts without a password, slow query log |
 | Backups | schedules, date and result of the last backup, remote copy |
 
-On a server without Plesk, only the system, security and integrity checks run.
+On a server without Plesk, only the `system` module runs.
 
 ## Requirements
 
@@ -137,8 +149,9 @@ ban no one.
 
 ## Output
 
-One JSON document, versioned by `schema_version`, with one section per collector. Each section has a
-status (`ok`, `unknown`, `not_applicable`) and its facts. Examples:
+One JSON document, versioned by `schema_version`, with the inventory, the modules that ran, and one
+section per collector. Each section has a status (`ok`, `unknown`, `not_applicable`) and its facts.
+The inventory only holds fixed names chosen by the agent, plus the system name and version. Examples:
 
 - mail logs are reduced to counters per hosted domain;
 - for Laravel and Node.js applications, only the names and versions of public packages are listed;

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"agent/internal/inventory"
 	"agent/internal/report"
 	"agent/internal/runner"
 )
@@ -88,5 +89,31 @@ func TestPartialSectionStaysOKWithNotes(t *testing.T) {
 func TestPartialWithoutNotesIsNil(t *testing.T) {
 	if err := Partial(); err != nil {
 		t.Fatalf("got %v", err)
+	}
+}
+
+func TestRunModulesRecordsInventoryAndSkipsModules(t *testing.T) {
+	inv := inventory.Inventory{Managers: []string{}, Services: []string{"postfix"}, OS: inventory.OS{Family: inventory.FamilyRHEL}}
+	always := func(inventory.Inventory) (bool, string) { return true, "" }
+	needsPlesk := func(i inventory.Inventory) (bool, string) {
+		return i.Has("plesk"), "read through Plesk, which is not installed"
+	}
+	mods := []Module{
+		{Name: "system", Collectors: []Collector{stub{name: "system", applies: true, facts: map[string]any{"a": 1}}}, Applies: always},
+		{Name: "plesk", Collectors: []Collector{stub{name: "plesk", applies: true, facts: map[string]any{"b": 2}}}, Applies: needsPlesk},
+	}
+	doc := RunModules(context.Background(), Deps{}, mods, inv)
+
+	if doc.Inventory == nil || doc.Inventory.OS.Family != inventory.FamilyRHEL {
+		t.Fatalf("inventory = %+v", doc.Inventory)
+	}
+	if doc.Sections["system"].Status != report.StatusOK || doc.Sections["plesk"].Status != report.StatusNotApplicable || len(doc.Sections["plesk"].Facts) != 0 {
+		t.Errorf("sections = %+v", doc.Sections)
+	}
+	if len(doc.Modules) != 2 || doc.Modules[1].Status != report.StatusNotApplicable || doc.Modules[1].Reason == "" || doc.Modules[1].Sections[0] != "plesk" || doc.Modules[0].Reason != "" {
+		t.Errorf("modules = %+v", doc.Modules)
+	}
+	if env := EnvFrom(inventory.Inventory{Managers: []string{"plesk"}, Services: []string{"mariadb"}, OS: inventory.OS{Family: inventory.FamilyDebian}}); env != (Env{HasPlesk: true, HasMariaDB: true, IsDebianLike: true}) {
+		t.Errorf("env = %+v", env)
 	}
 }

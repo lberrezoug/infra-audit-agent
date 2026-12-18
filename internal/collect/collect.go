@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"agent/internal/buildinfo"
+	"agent/internal/inventory"
 	"agent/internal/probe"
 	"agent/internal/procmem"
 	"agent/internal/report"
@@ -56,6 +57,61 @@ func Partial(notes ...string) error {
 		return nil
 	}
 	return &PartialError{Notes: notes}
+}
+
+// Module groups the collectors of one part of the audit. Applies decides
+// from the inventory; reason is a fixed text saying why it does not run.
+type Module struct {
+	Name       string
+	Collectors []Collector
+	Applies    func(inventory.Inventory) (ok bool, reason string)
+}
+
+// EnvFrom gives the collectors what the inventory found.
+func EnvFrom(inv inventory.Inventory) Env {
+	return Env{
+		HasPlesk:     inv.Has("plesk"),
+		HasMariaDB:   inv.Has("mariadb"),
+		HasPostfix:   inv.Has("postfix"),
+		IsDebianLike: inv.OS.Family == inventory.FamilyDebian,
+	}
+}
+
+// RunModules runs the modules that apply to the inventory, then records the
+// inventory and the modules in the document. A module that does not apply
+// still writes its sections as "not_applicable", so that the platform sees
+// every section it knows.
+func RunModules(ctx context.Context, d Deps, mods []Module, inv inventory.Inventory) report.Document {
+	var cs []Collector
+	var runs []report.Module
+	for _, m := range mods {
+		ok, reason := m.Applies(inv)
+		r := report.Module{Name: m.Name, Status: report.StatusOK, Sections: []string{}}
+		if !ok {
+			r.Status, r.Reason = report.StatusNotApplicable, reason
+		}
+		for _, c := range m.Collectors {
+			r.Sections = append(r.Sections, c.Name())
+			if ok {
+				cs = append(cs, c)
+			} else {
+				cs = append(cs, skipped{c.Name()})
+			}
+		}
+		runs = append(runs, r)
+	}
+	doc := Run(ctx, d, cs, EnvFrom(inv))
+	doc.Inventory, doc.Modules = &inv, runs
+	return doc
+}
+
+// skipped stands for a collector of a module that does not apply.
+type skipped struct{ name string }
+
+func (s skipped) Name() string   { return s.name }
+func (skipped) Applies(Env) bool { return false }
+func (skipped) Collect(context.Context, Deps) (map[string]any, error) {
+	return nil, nil
 }
 
 // Detect looks for the main components through the file system.
