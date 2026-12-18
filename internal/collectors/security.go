@@ -110,7 +110,33 @@ func parseSshd(b []byte) (map[string]any, error) {
 		"kbd_interactive":   kv["kbdinteractiveauthentication"] == "yes",
 		"pubkey_auth":       kv["pubkeyauthentication"] == "yes",
 		"max_auth_tries":    tries,
+		"x11_forwarding":    kv["x11forwarding"] == "yes",
+		"weak_algorithms":   toAny(weakSSHAlgorithms(kv)),
 	}, nil
+}
+
+// weakSSH names algorithms that SSH hardening guides ask to disable and that
+// current OpenSSH no longer offers by default: CBC, RC4, 3DES, Blowfish and
+// CAST ciphers, MD5 and RIPEMD MACs, SHA-1 key exchanges. hmac-sha1 and
+// umac-64, still offered by default, are left out: flagging every server
+// would hide the real findings.
+var weakSSH = regexp.MustCompile(`^(.*-cbc|arcfour.*|3des.*|blowfish.*|cast128.*|hmac-md5.*|hmac-ripemd160.*|diffie-hellman-group1-sha1|diffie-hellman-group14-sha1|diffie-hellman-group-exchange-sha1)$`)
+
+// weakSSHAlgorithms lists the weak algorithms the server offers, by their
+// OpenSSH names (kept only when they look like one).
+func weakSSHAlgorithms(kv map[string]string) []string {
+	out := []string{}
+	for _, key := range []string{"ciphers", "macs", "kexalgorithms"} {
+		for _, a := range strings.Split(kv[key], ",") {
+			// "name@openssh.com" looks like an e-mail address to the privacy check: keep the name.
+			a, _, _ = strings.Cut(strings.TrimSpace(a), "@")
+			if len(a) < 64 && regexp.MustCompile(`^[a-z0-9.+-]+$`).MatchString(a) && weakSSH.MatchString(a) {
+				out = append(out, a)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 func countKeys(b []byte) int {

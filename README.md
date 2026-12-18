@@ -36,7 +36,7 @@ cloud-init...), main services and local firewall tools. It then runs the **audit
 
 | Module | Sections | Runs when |
 |---|---|---|
-| `system` | `system`, `security`, `integrity` | always |
+| `system` | `system`, `security`, `hardening`, `integrity` | always |
 | `plesk` | `plesk`, `backups` | Plesk is installed |
 | `mail` | `mail` | Plesk and Postfix are installed |
 | `database` | `database` | Plesk and MariaDB/MySQL are installed |
@@ -45,7 +45,8 @@ cloud-init...), main services and local firewall tools. It then runs the **audit
 | Area | Examples |
 |---|---|
 | System | OS version, pending security updates, reboot required, disks, memory, time sync, failed services |
-| Security | SSH settings, firewall, Fail2ban, extra root accounts, recent SSH keys, suspicious scheduled tasks |
+| Security | SSH settings and weak algorithms, firewall, Fail2ban, extra root accounts, recent SSH keys, suspicious scheduled tasks |
+| Hardening | accounts without password, sudo without password, kernel network and memory settings, SELinux or AppArmor, `/tmp` options, `/etc/ld.so.preload`, programs run or set-user-ID files in temporary folders, persistent logs, auditd (counts and flags only) |
 | Integrity (`--deep`) | altered system packages, web shells, PHP hidden in images or placed in upload, image and style folders of websites |
 | Plesk | version, license, automatic updates, two-factor authentication of administrators, ModSecurity, Advisor |
 | Websites | PHP versions and settings, certificates, HTTPS redirect, exposed files, security headers |
@@ -103,7 +104,7 @@ cp agent-linux-amd64 /root/audit/agent
 |---|---|
 | `--out FILE` | File to write. It must not exist yet; it is created with mode 0600. |
 | `--deep` | Adds the slower integrity checks (`dpkg -V`, scan of website files). |
-| `--only a,b` | Runs only these collectors: `system`, `security`, `integrity`, `plesk`, `web`, `mail`, `database`, `backups`, `apps`, `exposure`, `wordpress`. |
+| `--only a,b` | Runs only these collectors: `system`, `security`, `hardening`, `integrity`, `plesk`, `web`, `mail`, `database`, `backups`, `apps`, `exposure`, `wordpress`. |
 
 `agent version` prints the version. `agent run` takes `--platform`, the code in `REPERIO_CODE` (or `--code`, visible to
 other local users in `ps`) and, for tests, `--keep` (the binary is not removed). The binary is removed

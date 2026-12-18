@@ -37,7 +37,7 @@ func Modules() []collect.Module {
 		}
 	}
 	return []collect.Module{
-		{Name: "system", Collectors: []collect.Collector{System{}, Security{}, Integrity{}}, Applies: func(inventory.Inventory) (bool, string) { return true, "" }},
+		{Name: "system", Collectors: []collect.Collector{System{}, Security{}, Hardening{}, Integrity{}}, Applies: func(inventory.Inventory) (bool, string) { return true, "" }},
 		{Name: "plesk", Collectors: []collect.Collector{Plesk{}, Backups{}}, Applies: plesk},
 		{Name: "mail", Collectors: []collect.Collector{Mail{}}, Applies: both("postfix")},
 		{Name: "database", Collectors: []collect.Collector{Database{}}, Applies: both("mariadb")},

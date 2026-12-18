@@ -18,6 +18,7 @@ var labels = map[string]string{
 	"system":    "system, updates and resources",
 	"security":  "access and protection settings",
 	"integrity": "integrity of system files and websites",
+	"hardening": "accounts, kernel settings and system protections",
 	"plesk":     "Plesk panel and license",
 	"web":       "websites, PHP and certificates",
 	"mail":      "mail settings and mail logs (counters only)",
