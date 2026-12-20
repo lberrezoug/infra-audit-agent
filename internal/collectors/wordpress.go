@@ -1,7 +1,9 @@
 package collectors
 
 import (
+	"bytes"
 	"context"
+	"encoding/csv"
 	"encoding/json"
 	"io/fs"
 	"net/url"
@@ -44,19 +46,26 @@ func (WordPress) Collect(ctx context.Context, d collect.Deps) (map[string]any, e
 		return f, err
 	}
 	props := map[int]map[string]string{}
-	if out, err := run(ctx, d, "wpt-props"); err == nil {
-		var rows []struct {
-			InstanceID int    `json:"instanceId"`
-			Name       string `json:"name"`
-			Value      string `json:"value"`
+	var notes []string
+	if out, err := run(ctx, d, "wpt-props"); err != nil {
+		// Said, not hidden: the platform shows why the measures are missing.
+		notes = append(notes, "WP Toolkit security data not readable: "+err.Error())
+	} else {
+		r := csv.NewReader(bytes.NewReader(out))
+		r.FieldsPerRecord = 3
+		rows, err := r.ReadAll()
+		if err != nil {
+			notes = append(notes, "WP Toolkit security data not understood")
 		}
-		if json.Unmarshal(out, &rows) == nil {
-			for _, r := range rows {
-				if props[r.InstanceID] == nil {
-					props[r.InstanceID] = map[string]string{}
-				}
-				props[r.InstanceID][r.Name] = r.Value
+		for _, row := range rows {
+			id, err := strconv.Atoi(row[0])
+			if err != nil {
+				continue
 			}
+			if props[id] == nil {
+				props[id] = map[string]string{}
+			}
+			props[id][row[1]] = row[2]
 		}
 	}
 	var insts []any
@@ -80,7 +89,7 @@ func (WordPress) Collect(ctx context.Context, d collect.Deps) (map[string]any, e
 		insts = append(insts, w)
 	}
 	f["instances"] = insts
-	return f, nil
+	return f, collect.Partial(notes...)
 }
 
 func addProps(w map[string]any, p map[string]string) {

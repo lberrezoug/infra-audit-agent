@@ -137,3 +137,15 @@ func TestMemoAsksOnceForTheSameQuestion(t *testing.T) {
 		t.Fatalf("%v", c.n)
 	}
 }
+
+func TestResolveLooksInTheOtherBinDirectory(t *testing.T) {
+	if _, ok := resolve("/usr/bin/definitely-not-here-x1"); ok {
+		t.Fatal("missing program found")
+	}
+	if p, ok := resolve("/usr/sbin/env"); !ok || p != "/usr/bin/env" {
+		t.Fatalf("%q %v", p, ok)
+	}
+	if _, ok := resolve("/opt/x/env"); ok {
+		t.Fatal("other directories must not be searched")
+	}
+}

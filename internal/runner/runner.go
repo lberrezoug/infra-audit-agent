@@ -75,7 +75,8 @@ func (r *execRunner) Run(ctx context.Context, id string, extra ...string) (Resul
 			return Result{}, ErrNotAllowed
 		}
 	}
-	if _, err := os.Stat(spec.Path); err != nil {
+	path, ok := resolve(spec.Path)
+	if !ok {
 		return Result{}, ErrNotFound
 	}
 	timeout := spec.Timeout
@@ -91,7 +92,7 @@ func (r *execRunner) Run(ctx context.Context, id string, extra ...string) (Resul
 	}
 	// Path and arguments come from the closed list of specs; extra arguments
 	// were checked against the spec's pattern above and cannot start with a dash.
-	cmd := exec.CommandContext(ctx, spec.Path, args...) // #nosec G204 -- closed command list
+	cmd := exec.CommandContext(ctx, path, args...) // #nosec G204 -- closed command list (path resolved below /usr/bin or /usr/sbin only)
 	cmd.Env = []string{"LC_ALL=C", "PATH=/usr/sbin:/usr/bin:/sbin:/bin"}
 	cmd.Dir = "/"
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -193,6 +194,28 @@ func (f *fakeRunner) Run(_ context.Context, id string, extra ...string) (Result,
 		return Result{}, ErrNotFound
 	}
 	return res, nil
+}
+
+// resolve finds the program at its path, else at the same name in the other
+// of /usr/bin and /usr/sbin: Red Hat keeps some tools (ss, ip) in /usr/sbin
+// where Debian has them in /usr/bin.
+func resolve(p string) (string, bool) {
+	if _, err := os.Stat(p); err == nil {
+		return p, true
+	}
+	var alt string
+	switch {
+	case strings.HasPrefix(p, "/usr/bin/"):
+		alt = "/usr/sbin/" + strings.TrimPrefix(p, "/usr/bin/")
+	case strings.HasPrefix(p, "/usr/sbin/"):
+		alt = "/usr/bin/" + strings.TrimPrefix(p, "/usr/sbin/")
+	default:
+		return "", false
+	}
+	if _, err := os.Stat(alt); err == nil {
+		return alt, true
+	}
+	return "", false
 }
 
 // Memo keeps the successful answers of read-only commands that several

@@ -87,7 +87,8 @@ func Allowlist() []Spec {
 		{ID: "node-info", Path: plesk, Args: []string{"ext", "nodejs", "--info", "-domain", "{}"}, ExtraPattern: DomainPattern},
 		// WordPress
 		p("wpt-list", "ext", "wp-toolkit", "--list", "-format", "json"),
-		{ID: "wpt-props", Path: sqlite3, Args: []string{"-readonly", "-json", wptDB,
+		// CSV, not -json: the sqlite3 of AlmaLinux 8 (3.26) has no JSON output.
+		{ID: "wpt-props", Path: sqlite3, Args: []string{"-readonly", "-csv", wptDB,
 			"select instanceId, name, value from InstanceProperties where name in ('securityCheckersStatus','securityRiskCache','statisticsVulnerabilitiesCountFoundActive','amountOfPluginsWithUpdates','amountOfThemesWithUpdates','isInfected')"}},
 		// Mail
 		p("mail-options", "bin", "mailserver", "--info", "options"),

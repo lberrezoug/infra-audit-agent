@@ -43,7 +43,9 @@ type Limits struct {
 }
 
 // DefaultLimits: 300 000 entries, 1 GB read, 2 MB per file, "recent" is 30 days.
-var DefaultLimits = Limits{MaxFiles: 1000000, MaxBytes: 2 << 30, MaxFileBytes: 2 << 20, MaxImageBytes: 256 << 10, RecentDays: 30}
+// DefaultLimits: the time of the audit is the real bound (45 minutes with the
+// deep checks); these only stop a runaway scan.
+var DefaultLimits = Limits{MaxFiles: 5000000, MaxBytes: 64 << 30, MaxFileBytes: 2 << 20, MaxImageBytes: 256 << 10, RecentDays: 30}
 
 // Site holds the counters of one vhost directory.
 type Site struct {

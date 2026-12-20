@@ -2,6 +2,7 @@ package collectors
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -28,9 +29,9 @@ func TestWordPressFromLab(t *testing.T) {
 	}
 	w := inst[0].(map[string]any)
 	for k, v := range map[string]any{
-		"domain": "lab-wp.test", "version": "6.4.15", "outdated": true, "risk_score": 6.8,
+		"domain": "lab-wp.test", "version": "6.4.15", "outdated": true, "risk_score": 3.0,
 		"vulnerabilities_active": 13, "plugins_with_updates": 1, "themes_with_updates": 3,
-		"measures_resolved": 8, "measures_unresolved": 10, "measures_inapplicable": 1,
+		"measures_resolved": 8, "measures_unresolved": 11, "measures_inapplicable": 1,
 		"infected": false,
 	} {
 		if w[k] != v {
@@ -122,5 +123,15 @@ func TestUnreadableUploadsDirectoryIsNotClean(t *testing.T) {
 	addUploads(w, n, unreadable, ok)
 	if _, found := w["php_in_uploads"]; found || w["uploads_unreadable"] != 1 {
 		t.Errorf("facts %v", w)
+	}
+}
+
+func TestWordPressSaysWhyTheMeasuresAreMissing(t *testing.T) {
+	d := labDeps(t)
+	d.Run = runner.NewFake(map[string]runner.Result{"wpt-list": {Stdout: []byte(`[]`)}, "wpt-props": {ExitCode: 1}})
+	_, err := WordPress{}.Collect(context.Background(), d)
+	var p *collect.PartialError
+	if !errors.As(err, &p) || len(p.Notes) != 1 {
+		t.Fatalf("err %v", err)
 	}
 }
