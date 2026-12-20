@@ -30,7 +30,7 @@ type auditEnv struct {
 	Collectors []collect.Collector // used when Modules is nil (tests)
 	Modules    []collect.Module
 	Probe      probe.Prober
-	// Watchdog bounds the whole audit (0: collect.GlobalTimeout plus
+	// Watchdog bounds the whole audit (0: collect.Timeout plus
 	// watchdogMargin); Exit ends the process when it fires (nil: os.Exit).
 	Watchdog time.Duration
 	Exit     func(int)
@@ -96,7 +96,7 @@ func audit(args []string, stdout, stderr io.Writer, env auditEnv) int {
 		fmt.Fprintf(stderr, "cannot create output file: %v\n", err)
 		return 1
 	}
-	finished := startWatchdog(env, *out, stderr)
+	finished := startWatchdog(env, *out, *deep, stderr)
 	deps := collect.Deps{Run: runner.Memo(env.Run, "domains", "site-info"), FS: env.FS, Probe: env.Probe, Deep: *deep, Progress: progress(stdout)}
 	for _, c := range cs {
 		if c.Name() == "web" {
@@ -164,10 +164,10 @@ func discard(f *os.File, path string, stderr io.Writer) {
 // context): the output file is removed and the exit code is exitTimeout.
 // The returned function stops the watchdog; it is false when the watchdog
 // already fired.
-func startWatchdog(env auditEnv, out string, stderr io.Writer) func() bool {
+func startWatchdog(env auditEnv, out string, deep bool, stderr io.Writer) func() bool {
 	limit, exit := env.Watchdog, env.Exit
 	if limit <= 0 {
-		limit = collect.GlobalTimeout + watchdogMargin
+		limit = collect.Timeout(deep) + watchdogMargin
 	}
 	if exit == nil {
 		exit = os.Exit

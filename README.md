@@ -27,7 +27,7 @@ runs on it before allowing it.
   where it was found, never the value.
 - **A fixed list of commands.** Only the commands of
   [`internal/runner/allowlist.go`](internal/runner/allowlist.go) can run: no shell, a time limit for
-  each command, low CPU and disk priority, and 17 minutes at most for the whole audit.
+  each command, low CPU and disk priority, and 17 minutes at most for the whole audit (47 minutes with `--deep`, whose scan of website files runs last).
 - **Backups are never restored or opened.** The agent reads their list, their date and their result.
 
 ## What it checks

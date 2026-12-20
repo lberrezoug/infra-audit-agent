@@ -16,8 +16,20 @@ import (
 	"agent/internal/runner"
 )
 
-// GlobalTimeout bounds a whole audit.
-const GlobalTimeout = 15 * time.Minute
+// GlobalTimeout bounds a whole audit; DeepTimeout an audit with the deep
+// checks, whose scan of website files is long on a large server.
+const (
+	GlobalTimeout = 15 * time.Minute
+	DeepTimeout   = 45 * time.Minute
+)
+
+// Timeout is the bound of an audit with or without the deep checks.
+func Timeout(deep bool) time.Duration {
+	if deep {
+		return DeepTimeout
+	}
+	return GlobalTimeout
+}
 
 // Env describes what is installed on the server.
 type Env struct {
@@ -134,7 +146,7 @@ func Detect(fsys fs.FS) Env {
 
 // Run executes every collector; none can stop the others.
 func Run(ctx context.Context, d Deps, cs []Collector, env Env) report.Document {
-	ctx, cancel := context.WithTimeout(ctx, GlobalTimeout)
+	ctx, cancel := context.WithTimeout(ctx, Timeout(d.Deep))
 	defer cancel()
 	doc := report.Document{
 		SchemaVersion: report.SchemaVersion,

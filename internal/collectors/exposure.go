@@ -56,6 +56,14 @@ func (Exposure) Collect(ctx context.Context, d collect.Deps) (map[string]any, er
 		siteCtx, done := context.WithTimeout(ctx, siteBudget)
 		r := exposure.Look(siteCtx, p, h.ip, dom, exposure.Common)
 		done()
+		if r.Reachable && r.Errors > 0 && ctx.Err() == nil {
+			// Some answers were missing (a busy site, a slow firewall): once more.
+			siteCtx, done = context.WithTimeout(ctx, siteBudget)
+			if again := exposure.Look(siteCtx, p, h.ip, dom, exposure.Common); again.Reachable && again.Errors < r.Errors {
+				r = again
+			}
+			done()
+		}
 		s := map[string]any{"domain": dom, "status": "unreachable", "ssl": h.ssl}
 		if r.Reachable {
 			status := "ok"
