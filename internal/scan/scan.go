@@ -66,6 +66,8 @@ type Result struct {
 	// NotScanned counts the sites left when the scan stopped (limit or time):
 	// Sites then holds only the sites scanned to the end.
 	NotScanned int `json:"not_scanned,omitempty"`
+	// NotScannedSites names them (directories whose name is a domain).
+	NotScannedSites []string `json:"not_scanned_sites,omitempty"`
 }
 
 // Directories Plesk keeps under the vhosts root that are not customer sites.
@@ -226,7 +228,7 @@ func Sites(ctx context.Context, fsys fs.FS, now time.Time, l Limits) Result {
 			if s.Suspicious+s.ImagesWithPHP+s.PHPInStaticDirs > 0 {
 				merge(sites, s)
 			}
-			out := Result{Status: status, FilesScanned: res.FilesScanned, BytesRead: res.BytesRead, NotScanned: left}
+			out := Result{Status: status, FilesScanned: res.FilesScanned, BytesRead: res.BytesRead, NotScanned: left, NotScannedSites: notReached(entries, e.Name())}
 			for _, s := range sites {
 				out.Sites = append(out.Sites, *s)
 			}
@@ -244,6 +246,19 @@ func Sites(ctx context.Context, fsys fs.FS, now time.Time, l Limits) Result {
 		res.Sites = []Site{}
 	}
 	return res
+}
+
+// notReached lists the site directories from the one stopped to the end
+// (entries are in name order), by domain name only.
+func notReached(entries []fs.DirEntry, from string) []string {
+	out := []string{}
+	for _, e := range entries {
+		if e.Name() < from || !e.IsDir() || notSites[e.Name()] || !runner.DomainPattern.MatchString(e.Name()) {
+			continue
+		}
+		out = append(out, e.Name())
+	}
+	return out
 }
 
 // merge adds the counters of one directory to its site ("other" gathers

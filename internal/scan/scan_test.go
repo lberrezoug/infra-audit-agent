@@ -281,7 +281,7 @@ func TestAStoppedSiteKeepsWhatItFound(t *testing.T) {
 	l := DefaultLimits
 	l.MaxBytes = int64(len(shell)) + 10
 	r := Sites(context.Background(), m, now, l)
-	if r.Status != StatusTooLarge || site(r, "a.test").Suspicious != 1 || r.NotScanned != 2 {
+	if r.Status != StatusTooLarge || site(r, "a.test").Suspicious != 1 || r.NotScanned != 2 || len(r.NotScannedSites) != 2 || r.NotScannedSites[1] != "b.test" {
 		t.Fatalf("%+v", r)
 	}
 }

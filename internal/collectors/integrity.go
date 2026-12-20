@@ -54,6 +54,7 @@ func (c Integrity) Collect(ctx context.Context, d collect.Deps) (map[string]any,
 	ws := map[string]any{"status": string(r.Status), "files_scanned": r.FilesScanned, "bytes_read": r.BytesRead}
 	if r.NotScanned > 0 {
 		ws["not_scanned"] = r.NotScanned
+		ws["not_scanned_sites"] = toAny(r.NotScannedSites)
 	}
 	if r.Status == scan.StatusOK || len(r.Sites) > 0 {
 		sites := []any{}

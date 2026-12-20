@@ -1,6 +1,8 @@
 package collectors
 
 import (
+	"agent/internal/privacy"
+	"agent/internal/runner"
 	"context"
 	"errors"
 	"io/fs"
@@ -30,6 +32,9 @@ func (System) Collect(ctx context.Context, d collect.Deps) (map[string]any, erro
 		return f, err
 	}
 	f["os_id"], f["os_version"] = rel["ID"], rel["VERSION_ID"]
+	if h := hostname(d.FS); h != "" {
+		f["hostname"] = h
+	}
 	if out, err := run(ctx, d, "uname-r"); err == nil {
 		f["kernel_running"] = strings.TrimSpace(string(out))
 	}
@@ -321,3 +326,23 @@ func countDnfSecurity(b []byte) int {
 	}
 	return len(names)
 }
+
+// hostname is the name the server gives itself (kernel, else /etc/hostname),
+// kept only when it is a plain host name.
+func hostname(fsys fs.FS) string {
+	for _, p := range []string{"proc/sys/kernel/hostname", "etc/hostname"} {
+		b, err := fs.ReadFile(fsys, p)
+		if err != nil || len(b) > 300 {
+			continue
+		}
+		h := strings.ToLower(strings.TrimSpace(string(b)))
+		// A name that carries an address (41-223-236-18.example) is left out:
+		// the privacy check would refuse the whole audit.
+		if (runner.DomainPattern.MatchString(h) || hostLabel.MatchString(h)) && !privacy.Leaks("hostname", h) {
+			return h
+		}
+	}
+	return ""
+}
+
+var hostLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
