@@ -107,7 +107,9 @@ func TestSitesStopsAtBounds(t *testing.T) {
 	}
 	l = DefaultLimits
 	l.MaxBytes = 50
-	if r := Sites(context.Background(), m, now, l); r.Status != StatusTooLarge || r.Sites != nil {
+	// The sites scanned to the end are kept; the one stopped and the rest are counted.
+	r := Sites(context.Background(), m, now, l)
+	if r.Status != StatusTooLarge || r.NotScanned == 0 || len(r.Sites)+r.NotScanned > len(labSiteNames(m)) {
 		t.Errorf("byte bound: %+v", r)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -244,5 +246,42 @@ func TestInStaticDir(t *testing.T) {
 		if got := InStaticDir(p); got != want {
 			t.Errorf("%s: %v", p, got)
 		}
+	}
+}
+
+func labSiteNames(m fstest.MapFS) map[string]bool {
+	names := map[string]bool{}
+	for p := range m {
+		if rest, ok := strings.CutPrefix(p, "var/www/vhosts/"); ok {
+			if i := strings.Index(rest, "/"); i > 0 && !notSites[rest[:i]] {
+				names[rest[:i]] = true
+			}
+		}
+	}
+	return names
+}
+
+func TestImagesAreReadOnlyAtBothEnds(t *testing.T) {
+	big := make([]byte, 600<<10)
+	copy(big[len(big)-100:], "<?php system($_GET[1]); ?>")
+	m := fstest.MapFS{"var/www/vhosts/x.test/httpdocs/a.jpg": {Data: big}}
+	r := Sites(context.Background(), m, now, DefaultLimits)
+	if r.Status != StatusOK || site(r, "x.test").ImagesWithPHP != 1 || r.BytesRead > 300<<10 {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestAStoppedSiteKeepsWhatItFound(t *testing.T) {
+	shell := []byte(`<?php eval(base64_decode($_POST["x"])); ?>`)
+	m := fstest.MapFS{
+		"var/www/vhosts/a.test/httpdocs/a.php": {Data: shell},
+		"var/www/vhosts/a.test/httpdocs/b.php": {Data: make([]byte, 500)},
+		"var/www/vhosts/b.test/httpdocs/c.php": {Data: []byte("<?php echo 1;")},
+	}
+	l := DefaultLimits
+	l.MaxBytes = int64(len(shell)) + 10
+	r := Sites(context.Background(), m, now, l)
+	if r.Status != StatusTooLarge || site(r, "a.test").Suspicious != 1 || r.NotScanned != 2 {
+		t.Fatalf("%+v", r)
 	}
 }

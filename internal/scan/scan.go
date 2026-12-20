@@ -36,11 +36,14 @@ type Limits struct {
 	MaxFiles     int   // entries visited
 	MaxBytes     int64 // bytes read in total
 	MaxFileBytes int64 // of a larger file, only the first and last halves of this are read
-	RecentDays   int
+	// MaxImageBytes is the same for images: code hidden in an image sits at
+	// its start (metadata) or at its end (appended), never in the middle.
+	MaxImageBytes int64
+	RecentDays    int
 }
 
 // DefaultLimits: 300 000 entries, 1 GB read, 2 MB per file, "recent" is 30 days.
-var DefaultLimits = Limits{MaxFiles: 300000, MaxBytes: 1 << 30, MaxFileBytes: 2 << 20, RecentDays: 30}
+var DefaultLimits = Limits{MaxFiles: 1000000, MaxBytes: 2 << 30, MaxFileBytes: 2 << 20, MaxImageBytes: 256 << 10, RecentDays: 30}
 
 // Site holds the counters of one vhost directory.
 type Site struct {
@@ -60,6 +63,9 @@ type Result struct {
 	FilesScanned int    `json:"files_scanned"`
 	BytesRead    int64  `json:"bytes_read"`
 	Sites        []Site `json:"sites,omitempty"`
+	// NotScanned counts the sites left when the scan stopped (limit or time):
+	// Sites then holds only the sites scanned to the end.
+	NotScanned int `json:"not_scanned,omitempty"`
 }
 
 // Directories Plesk keeps under the vhosts root that are not customer sites.
@@ -146,6 +152,12 @@ func Sites(ctx context.Context, fsys fs.FS, now time.Time, l Limits) Result {
 	res := Result{Status: StatusOK}
 	sites := map[string]*Site{}
 	visited := 0
+	left := 0
+	for _, e := range entries {
+		if e.IsDir() && !notSites[e.Name()] {
+			left++
+		}
+	}
 	for _, e := range entries {
 		if !e.IsDir() || notSites[e.Name()] { // a link is not a directory entry
 			continue
@@ -154,11 +166,9 @@ func Sites(ctx context.Context, fsys fs.FS, now time.Time, l Limits) Result {
 		if !runner.DomainPattern.MatchString(name) {
 			name = "other"
 		}
-		s := sites[name]
-		if s == nil {
-			s = &Site{Domain: name}
-			sites[name] = s
-		}
+		// Scanned into its own record, merged once the directory is done (or,
+		// when the scan stops inside it, merged only if it found something).
+		s := &Site{Domain: name}
 		status := Status("")
 		w, err := safefs.Walk(ctx, fsys, path.Join(vhosts, e.Name()), l.MaxFiles-visited, func(p string, d fs.DirEntry) error {
 			if !d.Type().IsRegular() {
@@ -171,12 +181,16 @@ func Sites(ctx context.Context, fsys fs.FS, now time.Time, l Limits) Result {
 			if isPHP {
 				s.PHPFiles++
 			}
-			b, info, partial, err := read(fsys, p, l.MaxFileBytes)
+			limit := l.MaxFileBytes
+			if isImg && l.MaxImageBytes > 0 {
+				limit = l.MaxImageBytes
+			}
+			b, info, partial, err := read(fsys, p, limit)
 			if err != nil {
 				s.Unreadable++ // a file that cannot be read, or that vanished
 				return nil
 			}
-			if partial {
+			if partial && !isImg { // images are read at both ends on purpose
 				s.SkippedLarge++
 			}
 			res.FilesScanned++
@@ -207,8 +221,20 @@ func Sites(ctx context.Context, fsys fs.FS, now time.Time, l Limits) Result {
 			status = StatusTimeout
 		}
 		if status != "" {
-			return Result{Status: status, FilesScanned: res.FilesScanned, BytesRead: res.BytesRead}
+			// Keep the sites scanned to the end, and what the stopped one already
+			// found (certain); a stopped site without finding is only counted.
+			if s.Suspicious+s.ImagesWithPHP+s.PHPInStaticDirs > 0 {
+				merge(sites, s)
+			}
+			out := Result{Status: status, FilesScanned: res.FilesScanned, BytesRead: res.BytesRead, NotScanned: left}
+			for _, s := range sites {
+				out.Sites = append(out.Sites, *s)
+			}
+			sort.Slice(out.Sites, func(i, j int) bool { return out.Sites[i].Domain < out.Sites[j].Domain })
+			return out
 		}
+		merge(sites, s)
+		left--
 	}
 	for _, s := range sites {
 		res.Sites = append(res.Sites, *s)
@@ -218,6 +244,23 @@ func Sites(ctx context.Context, fsys fs.FS, now time.Time, l Limits) Result {
 		res.Sites = []Site{}
 	}
 	return res
+}
+
+// merge adds the counters of one directory to its site ("other" gathers
+// the directories whose name is not a domain).
+func merge(sites map[string]*Site, s *Site) {
+	t := sites[s.Domain]
+	if t == nil {
+		sites[s.Domain] = s
+		return
+	}
+	t.PHPFiles += s.PHPFiles
+	t.Suspicious += s.Suspicious
+	t.SuspiciousRecent += s.SuspiciousRecent
+	t.ImagesWithPHP += s.ImagesWithPHP
+	t.PHPInStaticDirs += s.PHPInStaticDirs
+	t.SkippedLarge += s.SkippedLarge
+	t.Unreadable += s.Unreadable
 }
 
 // read opens a file without following any link. A file larger than limit

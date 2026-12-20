@@ -113,3 +113,27 @@ func TestFixedStdinIsSent(t *testing.T) {
 		t.Fatalf("got %q %v", res.Stdout, err)
 	}
 }
+
+type counting struct{ n map[string]int }
+
+func (c *counting) Run(_ context.Context, id string, extra ...string) (Result, error) {
+	c.n[id]++
+	if id == "fails" {
+		return Result{ExitCode: 1}, nil
+	}
+	return Result{Stdout: []byte(id)}, nil
+}
+
+func TestMemoAsksOnceForTheSameQuestion(t *testing.T) {
+	c := &counting{n: map[string]int{}}
+	m := Memo(c, "site-info", "fails")
+	for i := 0; i < 3; i++ {
+		_, _ = m.Run(context.Background(), "site-info", "a.test")
+		_, _ = m.Run(context.Background(), "fails")
+		_, _ = m.Run(context.Background(), "other")
+	}
+	_, _ = m.Run(context.Background(), "site-info", "b.test")
+	if c.n["site-info"] != 2 || c.n["fails"] != 3 || c.n["other"] != 3 {
+		t.Fatalf("%v", c.n)
+	}
+}

@@ -42,10 +42,20 @@ func (c Integrity) Collect(ctx context.Context, d collect.Deps) (map[string]any,
 	if !d.Deep {
 		return f, nil
 	}
-	f["packages"] = packageFacts(ctx, d)
-	r := scan.Sites(ctx, d.FS, now(), scan.DefaultLimits)
+	// This collector runs last (Late) and shares the time left: a third at
+	// most for the package check, the rest for the website files, so a large
+	// server gets partial results instead of none.
+	pctx, cancel := shareOf(ctx, 3)
+	f["packages"] = packageFacts(pctx, d)
+	cancel()
+	sctx, cancel := withMargin(ctx, 20*time.Second)
+	r := scan.Sites(sctx, d.FS, now(), scan.DefaultLimits)
+	cancel()
 	ws := map[string]any{"status": string(r.Status), "files_scanned": r.FilesScanned, "bytes_read": r.BytesRead}
-	if r.Status == scan.StatusOK {
+	if r.NotScanned > 0 {
+		ws["not_scanned"] = r.NotScanned
+	}
+	if r.Status == scan.StatusOK || len(r.Sites) > 0 {
 		sites := []any{}
 		for _, s := range r.Sites {
 			sites = append(sites, map[string]any{
@@ -57,6 +67,25 @@ func (c Integrity) Collect(ctx context.Context, d collect.Deps) (map[string]any,
 	}
 	f["webshells"] = ws
 	return f, nil
+}
+
+// Late makes the collector run after all the others (collect.Run).
+func (Integrity) Late() bool { return true }
+
+// shareOf gives 1/n of the time left before the deadline of ctx.
+func shareOf(ctx context.Context, n int) (context.Context, context.CancelFunc) {
+	if dl, ok := ctx.Deadline(); ok {
+		return context.WithTimeout(ctx, time.Until(dl)/time.Duration(n))
+	}
+	return context.WithCancel(ctx)
+}
+
+// withMargin ends margin before the deadline of ctx, so the section is still written.
+func withMargin(ctx context.Context, margin time.Duration) (context.Context, context.CancelFunc) {
+	if dl, ok := ctx.Deadline(); ok {
+		return context.WithDeadline(ctx, dl.Add(-margin))
+	}
+	return context.WithCancel(ctx)
 }
 
 // passwdUsers maps each account of /etc/passwd to its home directory; ok is

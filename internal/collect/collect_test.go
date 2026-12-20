@@ -3,8 +3,10 @@ package collect
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"agent/internal/inventory"
 	"agent/internal/report"
@@ -115,5 +117,22 @@ func TestRunModulesRecordsInventoryAndSkipsModules(t *testing.T) {
 	}
 	if env := EnvFrom(inventory.Inventory{Managers: []string{"plesk"}, Services: []string{"mariadb"}, OS: inventory.OS{Family: inventory.FamilyDebian}}); env != (Env{HasPlesk: true, HasMariaDB: true, IsDebianLike: true}) {
 		t.Errorf("env = %+v", env)
+	}
+}
+
+type lateStub struct{ stub }
+
+func (lateStub) Late() bool { return true }
+
+func TestLateCollectorsRunLast(t *testing.T) {
+	var order []string
+	d := Deps{Run: runner.NewFake(nil), FS: fstest.MapFS{}, Progress: func(_, _ int, name string, done bool, _ report.Status, _ time.Duration) {
+		if !done {
+			order = append(order, name)
+		}
+	}}
+	Run(context.Background(), d, []Collector{lateStub{stub{name: "integrity", applies: true}}, stub{name: "web", applies: true}, stub{name: "exposure", applies: true}}, Env{})
+	if got := strings.Join(order, ","); got != "web,exposure,integrity" {
+		t.Fatalf("order %s", got)
 	}
 }

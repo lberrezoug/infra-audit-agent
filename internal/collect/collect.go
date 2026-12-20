@@ -143,6 +143,18 @@ func Run(ctx context.Context, d Deps, cs []Collector, env Env) report.Document {
 		Mode:          "audit",
 		Sections:      map[string]report.Section{},
 	}
+	// Collectors that may use all the time left (the scan of website files)
+	// run last, so they never take the time of the quick ones.
+	ordered := make([]Collector, 0, len(cs))
+	var late []Collector
+	for _, c := range cs {
+		if l, ok := c.(interface{ Late() bool }); ok && l.Late() {
+			late = append(late, c)
+			continue
+		}
+		ordered = append(ordered, c)
+	}
+	cs = append(ordered, late...)
 	for i, c := range cs {
 		start := time.Now()
 		if d.Progress != nil {

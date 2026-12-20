@@ -194,3 +194,42 @@ func (f *fakeRunner) Run(_ context.Context, id string, extra ...string) (Result,
 	}
 	return res, nil
 }
+
+// Memo keeps the successful answers of read-only commands that several
+// collectors ask for the same arguments (the list of domains, the details of
+// each domain), so a large server is not asked the same thing twice.
+func Memo(r Runner, ids ...string) Runner {
+	m := &memo{next: r, ids: map[string]bool{}, done: map[string]Result{}}
+	for _, id := range ids {
+		m.ids[id] = true
+	}
+	return m
+}
+
+type memo struct {
+	next Runner
+	ids  map[string]bool
+	mu   sync.Mutex
+	done map[string]Result
+}
+
+func (m *memo) Run(ctx context.Context, id string, extra ...string) (Result, error) {
+	if !m.ids[id] {
+		return m.next.Run(ctx, id, extra...)
+	}
+	key := id + "\x00" + strings.Join(extra, "\x00")
+	m.mu.Lock()
+	res, ok := m.done[key]
+	m.mu.Unlock()
+	if ok {
+		res.Stdout = bytes.Clone(res.Stdout) // callers may change what they get
+		return res, nil
+	}
+	res, err := m.next.Run(ctx, id, extra...)
+	if err == nil && res.ExitCode == 0 && !res.Truncated {
+		m.mu.Lock()
+		m.done[key] = res
+		m.mu.Unlock()
+	}
+	return res, err
+}
