@@ -37,7 +37,12 @@ func TestWordPressFromLab(t *testing.T) {
 			t.Errorf("%s = %v, want %v", k, w[k], v)
 		}
 	}
-	if m := w["security_measures"].(map[string]any); m["secureXmlRpc"] != "unresolved" || m["secureConfig"] != "resolved" {
+	status := map[string]any{}
+	for _, it := range w["security_measures"].([]any) {
+		e := it.(map[string]any)
+		status[e["measure"].(string)] = e["status"]
+	}
+	if m := status; m["secureXmlRpc"] != "unresolved" || m["secureConfig"] != "resolved" {
 		t.Errorf("measures = %v", m)
 	}
 	if _, ok := w["name"]; ok {

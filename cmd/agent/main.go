@@ -2,16 +2,20 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
 	"syscall"
+	"time"
 
 	"agent/internal/buildinfo"
 	"agent/internal/collectors"
+	"agent/internal/permanent"
 	"agent/internal/probe"
 	"agent/internal/runner"
 	"agent/internal/safefs"
+	"agent/internal/selfupdate"
 	"agent/internal/upload"
 )
 
@@ -19,10 +23,24 @@ const usage = `usage:
   agent version
   agent audit --out FILE [--only a,b] [--deep]
   REPERIO_CODE=CODE agent run --platform https://HOST [--keep]
+  agent tick        (permanent agent, started by its systemd timer)
+  agent uninstall   (removes the permanent agent, even offline)
 `
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+func hostPerm() permEnv {
+	return permEnv{
+		Paths: permanent.Paths{Root: "/"}, System: permanent.HostSystem{}, Client: upload.New, Now: time.Now,
+		Update: func(ctx context.Context, version, current, dest string) error {
+			return selfupdate.Update(ctx, selfupdate.HTTPGet, version, current, dest)
+		},
+		Audit: func(a []string, o, e io.Writer) int {
+			return audit(a, o, e, auditEnv{Run: runner.New(runner.Allowlist()), FS: safefs.NewRoot("/"), Modules: collectors.Modules(), Probe: probe.NewLocal()})
+		},
+	}
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
@@ -41,7 +59,17 @@ func run(args []string, stdout, stderr io.Writer) int {
 		audit := func(a []string, o, e io.Writer) int {
 			return audit(a, o, e, auditEnv{Run: runner.New(runner.Allowlist()), FS: safefs.NewRoot("/"), Modules: collectors.Modules(), Probe: probe.NewLocal()})
 		}
-		return remote(args[1:], stdout, stderr, remoteEnv{Audit: audit, Self: self, Fallback: "/root/reperio-audit.json", TempDir: "/root", Client: upload.New, Getenv: os.Getenv})
+		return remote(args[1:], stdout, stderr, remoteEnv{Audit: audit, Self: self, Fallback: "/root/reperio-audit.json", TempDir: "/root", Client: upload.New, Getenv: os.Getenv,
+			Perm: hostPerm(), IsRoot: func() bool { return os.Geteuid() == 0 }})
+	case "tick":
+		_ = syscall.Setpriority(syscall.PRIO_PROCESS, 0, 10)
+		return tick(stdout, stderr, hostPerm())
+	case "uninstall":
+		if os.Geteuid() != 0 {
+			fmt.Fprintln(stderr, "run it as root")
+			return 2
+		}
+		return uninstall(stdout, stderr, hostPerm())
 	case "version":
 		fmt.Fprintln(stdout, buildinfo.String())
 		return 0

@@ -17,8 +17,10 @@ runs on it before allowing it.
   sent: the file stays on the server until you copy it. With `run`, the same document is sent once, over
   HTTPS, to the platform given on the command line, and nowhere else. Both modes also connect to the
   websites hosted on the server itself (see [Network](#network)).
-- **Nothing is left behind.** `run` keeps its key in memory only, writes the audit in a private
-  temporary directory, then removes that directory and its own binary.
+- **Nothing is left behind.** With a one-shot code, `run` keeps its key in memory only, writes the
+  audit in a private temporary directory, then removes that directory and its own binary. With a
+  permanent code, the agent stays (see [Permanent agent](#permanent-agent)) until
+  `reperio-agent uninstall`, which removes every file it wrote.
 - **No personal data, no secret.** E-mail addresses, logins, mail subjects, passwords, keys and
   tokens are never written. Before the file is written, a privacy filter checks every value; if
   anything looks like personal data or a secret, the agent refuses to write the file and prints only
@@ -90,6 +92,48 @@ environment, never in an address or an argument.
 
 The server needs outbound HTTPS to github.com and to the platform; no port is opened.
 
+### Permanent agent
+
+When the code was made for permanent monitoring, the platform says so at enrollment and `run`
+installs the agent instead of removing it (root and systemd are needed):
+
+| Path | Content |
+|---|---|
+| `/usr/local/lib/reperio/reperio-agent` | the binary (link: `/usr/local/sbin/reperio-agent`) |
+| `/etc/reperio/agent.key` (0600) | the private key of the server, made on the server, never sent |
+| `/etc/reperio/agent.json` (0600) | address of the platform, key identifier, rhythm |
+| `/var/lib/reperio/` (0700) | state, lock and `outbox/`, the audits waiting to be sent |
+| `/etc/systemd/system/reperio-agent.{service,timer}` | the timer |
+
+The timer starts `reperio-agent tick` every 5 minutes, at low priority with a ceiling on memory,
+processor and duration. Each pass:
+
+1. sends a heartbeat when due (every 5, 15, 30 or 60 minutes): the agent version, the number of
+   audits waiting, the times of the last and next audits; nothing about the server. The answer
+   carries the rhythm and the orders. The platform can only ask for an audit (with or without the deep
+   checks) or for the removal: it cannot make the agent run anything else.
+2. runs the full audit when its time has come (daily, every 2 or 3 days, weekly or monthly, at a time
+   drawn once in the window chosen on the platform, in server time), and the deep checks weekly,
+   monthly or on request. The audit is written in the outbox first.
+3. sends what waits in the outbox, oldest first, signed like a one-shot audit; a file is removed only
+   once the platform acknowledges it. During a network cut audits wait 48 hours at most (20 files,
+   100 MB). An audit the platform refuses is removed.
+
+4. installs a newer release when the platform names one: the agent builds the GitHub addresses
+   itself, checks the signature of the release's `SHA256SUMS` with the release key built into the
+   binary (as in [Releases](#releases)), then the checksum of the binary, and replaces itself. It never
+   goes back to an older version; a failed update is tried again after 1 hour, 6 hours, then daily.
+
+If the platform answers that the key is revoked (with a valid signature check on its side), the agent
+removes itself. A plain refusal (clock, network, server error) changes nothing.
+
+```bash
+reperio-agent uninstall
+```
+
+stops the timer and removes the binary, the key, the settings, the outbox and the units. It works
+without network; the platform is told when it answers.
+
 ### Written to a file
 
 Build the binary (see [Development](#development)), copy it to the server, then:
@@ -119,6 +163,8 @@ even when the enrollment fails: download it again with a new code.
 | 4 | Stopped: the audit exceeded its time limit (no file is left) |
 | 5 | `run`: enrollment refused or the platform could not be reached (nothing was audited) |
 | 6 | `run`: the audit could not be sent (kept in `/root/reperio-audit.json`) |
+
+`agent tick` is the pass started by the timer of a permanent agent, `agent uninstall` removes it.
 
 Run the audit while the websites have visitors: PHP workers are measured every 5 seconds during the
 whole audit, and a site that never runs PHP during that time cannot be measured.

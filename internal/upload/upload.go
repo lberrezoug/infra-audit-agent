@@ -43,10 +43,54 @@ type Enrollment struct {
 	Server string `json:"server"`
 	Client string `json:"client"`
 	Deep   bool   `json:"deep"`
+	// Mode is "permanent" when the agent stays installed (empty: one audit).
+	Mode string `json:"mode"`
+	// Schedule is the rhythm of a permanent agent, checked by the caller.
+	Schedule json.RawMessage `json:"schedule"`
+}
+
+// Orders are the only things the platform can ask: an audit, a removal.
+// It can never send a command to run.
+type Orders struct {
+	Audit     bool `json:"audit"`
+	Deep      bool `json:"deep"`
+	Uninstall bool `json:"uninstall"`
+}
+
+// Answer is the reply to a heartbeat.
+type Answer struct {
+	Schedule json.RawMessage `json:"schedule"`
+	Orders   Orders          `json:"orders"`
+	// Update names the release this agent should run (checked and signed on GitHub).
+	Update string `json:"update"`
 }
 
 // ErrRefused is a definitive answer of the platform (bad code, revoked key...).
 var ErrRefused = errors.New("refused by the platform")
+
+// RefusedError is a 4xx answer of the platform; it matches ErrRefused.
+type RefusedError struct {
+	Status int
+	Msg    string
+}
+
+func (e *RefusedError) Error() string {
+	return fmt.Sprintf("%v (%d): %s", ErrRefused, e.Status, e.Msg)
+}
+
+func (e *RefusedError) Is(target error) bool { return target == ErrRefused }
+
+// Definitive says whether the platform refused the content itself (malformed,
+// too large, not a valid audit): sending it again would be refused again.
+// Other refusals (signature clock, firewall, upgrade) may pass later.
+func Definitive(err error) bool {
+	var r *RefusedError
+	return errors.As(err, &r) && (r.Status == 400 || r.Status == 413 || r.Status == 422)
+}
+
+// ErrRevoked means the platform no longer knows the key of this server: a
+// permanent agent removes itself.
+var ErrRevoked = errors.New("the key of this server is revoked")
 
 // New checks the platform address: https only, host only.
 func New(platform string) (*Client, error) {
@@ -91,7 +135,8 @@ func (c *Client) Enroll(ctx context.Context, code string, pub ed25519.PublicKey,
 	return e, nil
 }
 
-// Send uploads the audit document, compressed and signed.
+// Send uploads the audit document, compressed and signed. The platform
+// answers with the audit number, also when it already had this audit.
 func (c *Client) Send(ctx context.Context, doc []byte, keyID string, priv ed25519.PrivateKey) (int, error) {
 	var buf bytes.Buffer
 	zw := gzip.NewWriter(&buf)
@@ -104,15 +149,42 @@ func (c *Client) Send(ctx context.Context, doc []byte, keyID string, priv ed2551
 	if buf.Len() > MaxBody {
 		return 0, fmt.Errorf("the compressed audit is %d bytes, more than %d", buf.Len(), MaxBody)
 	}
-	body := buf.Bytes()
-	target := c.Base.String() + "/api/agent/audits"
+	var r struct {
+		Run int `json:"run"`
+	}
+	if err := c.signed(ctx, "/api/agent/audits", buf.Bytes(), true, keyID, priv, &r); err != nil {
+		return 0, err
+	}
+	return r.Run, nil
+}
+
+// Heartbeat sends the state of a permanent agent and reads the orders.
+func (c *Client) Heartbeat(ctx context.Context, beat any, keyID string, priv ed25519.PrivateKey) (Answer, error) {
+	body, err := json.Marshal(beat)
+	if err != nil {
+		return Answer{}, err
+	}
+	var a Answer
+	err = c.signed(ctx, "/api/agent/heartbeat", body, false, keyID, priv, &a)
+	return a, err
+}
+
+// Goodbye tells the platform that the agent was removed from the server.
+func (c *Client) Goodbye(ctx context.Context, keyID string, priv ed25519.PrivateKey) error {
+	var ignored map[string]any
+	return c.signed(ctx, "/api/agent/goodbye", []byte(`{"removed":true}`), false, keyID, priv, &ignored)
+}
+
+// signed posts a body signed with the key of this server (RFC 9421).
+func (c *Client) signed(ctx context.Context, path string, body []byte, gzipped bool, keyID string, priv ed25519.PrivateKey, out any) error {
+	target := c.Base.String() + path
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader(body))
 	if err != nil {
-		return 0, err
+		return err
 	}
 	nonce := make([]byte, 16)
 	if _, err := io.ReadFull(c.Random, nonce); err != nil {
-		return 0, err
+		return err
 	}
 	sum := sha256.Sum256(body)
 	digest := "sha-256=:" + base64.StdEncoding.EncodeToString(sum[:]) + ":"
@@ -121,18 +193,14 @@ func (c *Client) Send(ctx context.Context, doc []byte, keyID string, priv ed2551
 	// An opaque body: web application firewalls in front of the platform do not split it into
 	// thousands of arguments (and refuse it). The signature covers its digest.
 	req.Header.Set("Content-Type", "application/octet-stream")
-	req.Header.Set("Content-Encoding", "gzip")
+	if gzipped {
+		req.Header.Set("Content-Encoding", "gzip")
+	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Content-Digest", digest)
 	req.Header.Set("Signature-Input", "sig1="+params)
 	req.Header.Set("Signature", "sig1=:"+base64.StdEncoding.EncodeToString(sig)+":")
-	var r struct {
-		Run int `json:"run"`
-	}
-	if err := c.do(req, &r); err != nil {
-		return 0, err
-	}
-	return r.Run, nil
+	return c.do(req, out)
 }
 
 // SignatureParams is the value of the signature parameters (RFC 9421 section 2.3).
@@ -162,17 +230,21 @@ func (c *Client) do(req *http.Request, out any) error {
 	}
 	if resp.StatusCode/100 != 2 {
 		var e struct {
-			Error string `json:"error"`
+			Error   string `json:"error"`
+			Revoked bool   `json:"revoked"`
 		}
 		_ = json.Unmarshal(raw, &e) // the status alone is enough when the body is not JSON
 		msg := sanitize(e.Error)
 		if msg == "" {
 			msg = http.StatusText(resp.StatusCode)
 		}
+		if resp.StatusCode == http.StatusUnauthorized && e.Revoked {
+			return fmt.Errorf("%w: %w: %s", ErrRevoked, ErrRefused, msg)
+		}
 		if resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests {
 			return fmt.Errorf("the platform answered %d: %s", resp.StatusCode, msg)
 		}
-		return fmt.Errorf("%w (%d): %s", ErrRefused, resp.StatusCode, msg)
+		return &RefusedError{Status: resp.StatusCode, Msg: msg}
 	}
 	if err := json.Unmarshal(raw, out); err != nil {
 		return fmt.Errorf("unexpected answer of the platform: %w", err)

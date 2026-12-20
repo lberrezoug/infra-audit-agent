@@ -127,3 +127,37 @@ func TestRefusesAnAuditTooBig(t *testing.T) {
 		t.Fatalf("too big accepted: %v", err)
 	}
 }
+
+func TestHeartbeatAnswersAndRefusals(t *testing.T) {
+	status, body := 200, `{"orders":{"audit":true},"update":"1.7.0","schedule":{"full":"daily"}}`
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/agent/heartbeat" || r.Header.Get("Signature") == "" {
+			t.Errorf("request %s", r.URL.Path)
+		}
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	}))
+	defer srv.Close()
+	c := client(t, srv)
+	_, priv, _ := ed25519.GenerateKey(nil)
+	a, err := c.Heartbeat(context.Background(), map[string]int{"outbox": 0}, "k", priv)
+	if err != nil || !a.Orders.Audit || a.Update != "1.7.0" {
+		t.Fatalf("%+v %v", a, err)
+	}
+	status, body = 401, `{"error":"revoked","revoked":true}`
+	if _, err := c.Heartbeat(context.Background(), nil, "k", priv); !errors.Is(err, ErrRevoked) || !errors.Is(err, ErrRefused) {
+		t.Fatalf("revoked: %v", err)
+	}
+	status, body = 401, `{"error":"signature too old"}`
+	if _, err := c.Heartbeat(context.Background(), nil, "k", priv); errors.Is(err, ErrRevoked) || Definitive(err) {
+		t.Fatalf("plain 401: %v", err)
+	}
+	status, body = 422, `{"error":"bad audit"}`
+	if _, err := c.Heartbeat(context.Background(), nil, "k", priv); !Definitive(err) {
+		t.Fatalf("422: %v", err)
+	}
+	status = 503
+	if _, err := c.Heartbeat(context.Background(), nil, "k", priv); err == nil || errors.Is(err, ErrRefused) {
+		t.Fatalf("503: %v", err)
+	}
+}

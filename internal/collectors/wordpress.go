@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"net/url"
 	"path"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -89,11 +90,18 @@ func addProps(w map[string]any, p map[string]string) {
 	if s := p["securityCheckersStatus"]; s != "" {
 		var m map[string]string
 		if json.Unmarshal([]byte(s), &m) == nil {
-			measures := map[string]any{}
+			// A list of {measure, status}: some measure names contain words like
+			// "password", which the privacy check rightly refuses as map keys holding text.
+			names := make([]string, 0, len(m))
+			for k := range m {
+				names = append(names, k)
+			}
+			sort.Strings(names)
+			measures := []any{}
 			counts := map[string]int{}
-			for k, v := range m {
-				measures[k] = v
-				counts[v]++
+			for _, k := range names {
+				measures = append(measures, map[string]any{"measure": k, "status": m[k]})
+				counts[m[k]]++
 			}
 			w["security_measures"] = measures
 			w["measures_resolved"], w["measures_unresolved"], w["measures_inapplicable"] = counts["resolved"], counts["unresolved"], counts["inapplicable"]

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/ed25519"
 	"errors"
 	"flag"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"agent/internal/buildinfo"
+	"agent/internal/permanent"
 	"agent/internal/upload"
 )
 
@@ -26,6 +28,9 @@ type remoteEnv struct {
 	TempDir  string
 	Client   func(platform string) (*upload.Client, error)
 	Getenv   func(string) string
+	// Perm installs a permanent agent when the code asks for one.
+	Perm   permEnv
+	IsRoot func() bool
 }
 
 var codePattern = regexp.MustCompile(`^[0-9A-Z]{4}(-[0-9A-Z]{4}){3,5}$`)
@@ -56,6 +61,11 @@ func remote(args []string, stdout, stderr io.Writer, env remoteEnv) int {
 		fmt.Fprintln(stderr, "invalid code: copy the command again from the platform")
 		return 2
 	}
+	// Checked before the code is spent: a permanent agent needs root.
+	if env.IsRoot != nil && !env.IsRoot() {
+		fmt.Fprintln(stderr, "run it as root")
+		return 2
+	}
 	client, err := env.Client(*platform)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
@@ -74,6 +84,9 @@ func remote(args []string, stdout, stderr io.Writer, env remoteEnv) int {
 		return 5
 	}
 	fmt.Fprintf(stdout, "Enrolled as %s (%s). The audit takes a few minutes.\n", enr.Server, enr.Client)
+	if enr.Mode == "permanent" {
+		return installPermanent(stdout, stderr, env, *platform, enr, priv)
+	}
 
 	dir, err := os.MkdirTemp(env.TempDir, "reperio-")
 	if err != nil {
@@ -112,6 +125,60 @@ func remote(args []string, stdout, stderr io.Writer, env remoteEnv) int {
 		return 6
 	}
 	fmt.Fprintf(stdout, "ok (audit %d)\nRemoving the agent and its temporary files ... done. Nothing is left on this server.\n", run)
+	return 0
+}
+
+// installPermanent installs the agent for good, runs the first audit into
+// the outbox and sends it. A failed sending is retried by the timer.
+func installPermanent(stdout, stderr io.Writer, env remoteEnv, platform string, enr upload.Enrollment, priv ed25519.PrivateKey) int {
+	schedule := permanent.DefaultSchedule
+	if len(enr.Schedule) > 0 {
+		s, ok := parseSchedule(enr.Schedule)
+		if !ok {
+			fmt.Fprintln(stderr, "the platform sent an unknown rhythm: create a new code")
+			return 5
+		}
+		schedule = s
+	}
+	cfg := permanent.Config{Platform: strings.TrimRight(platform, "/"), KeyID: enr.KeyID, Server: enr.Server, Schedule: schedule}
+	fmt.Fprint(stdout, "Installing the permanent agent (systemd timer, read-only audits) ... ")
+	// One pass at a time: an earlier agent of this server finishes its pass first.
+	release, err := env.Perm.Paths.Lock()
+	if err != nil {
+		fmt.Fprintln(stdout, "failed")
+		fmt.Fprintf(stderr, "cannot take the lock of the agent: %v\n", err)
+		return 1
+	}
+	defer release()
+	if err := permanent.Install(env.Perm.Paths, env.Self, cfg, priv, env.Perm.System); err != nil {
+		fmt.Fprintln(stdout, "failed")
+		fmt.Fprintf(stderr, "installation failed, nothing kept: %v\n", err)
+		return 1
+	}
+	fmt.Fprintln(stdout, "done")
+	now := env.Perm.Now()
+	st := env.Perm.Paths.LoadState()
+	box := env.Perm.Paths.Outbox()
+	st.LastFull, st.LastBeat = now, now
+	saveState(env.Perm, st, stderr)
+	if err := auditToOutbox(stdout, stderr, env.Perm, box, now, enr.Deep); err != nil {
+		fmt.Fprintf(stderr, "first audit failed (%v): the next one runs at the planned time\n", err)
+	} else if enr.Deep {
+		st.LastDeep = now
+		saveState(env.Perm, st, stderr)
+	}
+	client, err := env.Client(cfg.Platform)
+	if err == nil {
+		err = flush(stdout, stderr, client, cfg, priv, box)
+	}
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+	}
+	if err := permanent.Start(env.Perm.System); err != nil {
+		fmt.Fprintf(stderr, "the timer did not start (%v): run systemctl start %s\n", err, permanent.TimerName)
+	}
+	next := schedule.NextFull(now, st.LastFull, st.Frac)
+	fmt.Fprintf(stdout, "The agent stays installed. Next audit: %s (server time).\nTo remove it: reperio-agent uninstall\n", next.Format("2006-01-02 15:04"))
 	return 0
 }
 
