@@ -1,6 +1,7 @@
 package collectors
 
 import (
+	"agent/internal/probe"
 	"context"
 	"fmt"
 	"time"
@@ -58,8 +59,12 @@ func (Exposure) Collect(ctx context.Context, d collect.Deps) (map[string]any, er
 		done()
 		if r.Reachable && r.Errors > 0 && ctx.Err() == nil {
 			// Some answers were missing (a busy site, a slow firewall): once more.
-			siteCtx, done = context.WithTimeout(ctx, siteBudget)
-			if again := exposure.Look(siteCtx, p, h.ip, dom, exposure.Common); again.Reachable && again.Errors < r.Errors {
+			siteCtx, done = context.WithTimeout(ctx, 2*siteBudget) // more time: a slow page is often the cause
+			slow := p
+			if sl, ok := p.(interface{ Slower(int) probe.Prober }); ok {
+				slow = sl.Slower(3)
+			}
+			if again := exposure.Look(siteCtx, slow, h.ip, dom, exposure.Common); again.Reachable && again.Errors < r.Errors {
 				r = again
 			}
 			done()

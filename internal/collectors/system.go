@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"os"
 	"regexp"
 	"sort"
 	"strconv"
@@ -223,11 +224,19 @@ func rhelUpdates(ctx context.Context, d collect.Deps, f map[string]any) {
 		f["updates_cache_age_h"] = int(age.Hours())
 	}
 	fresh := ok && age <= 7*24*time.Hour
+	check, security, extra := "dnf-check-update", "dnf-security", []string{}
 	if !fresh {
-		rhelAutoAndReboot(ctx, d, f)
-		return
+		// An old cache: fresh lists in a private folder of the agent, removed after.
+		dir, err := os.MkdirTemp("/tmp", "reperio-dnf-")
+		if err != nil || d.FS == nil {
+			rhelAutoAndReboot(ctx, d, f)
+			return
+		}
+		defer os.RemoveAll(dir)
+		check, security, extra = "dnf-check-update-fresh", "dnf-security-fresh", []string{dir, dir, dir, dir}
+		f["updates_lists"] = "downloaded"
 	}
-	if res, err := d.Run.Run(ctx, "dnf-check-update"); err == nil && !res.Truncated {
+	if res, err := d.Run.Run(ctx, check, extra...); err == nil && !res.Truncated {
 		// man dnf: check-update exits with 100 when updates are available, 0 when none.
 		switch res.ExitCode {
 		case 0:
@@ -236,7 +245,7 @@ func rhelUpdates(ctx context.Context, d collect.Deps, f map[string]any) {
 			f["updates_total"] = countDnfUpdates(res.Stdout)
 		}
 	}
-	if out, err := run(ctx, d, "dnf-security"); err == nil {
+	if out, err := run(ctx, d, security, extra...); err == nil {
 		f["updates_security"] = countDnfSecurity(out)
 	}
 	rhelAutoAndReboot(ctx, d, f)

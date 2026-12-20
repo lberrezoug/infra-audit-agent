@@ -130,9 +130,11 @@ func (r *execRunner) Run(ctx context.Context, id string, extra ...string) (Resul
 }
 
 func buildArgs(base, extra []string) ([]string, bool) {
+	// A hole is an argument holding "{}": alone, or inside an option
+	// (--setopt=cachedir={}); each takes the next checked extra argument.
 	holes := 0
 	for _, a := range base {
-		if a == "{}" {
+		if strings.Contains(a, "{}") {
 			holes++
 		}
 	}
@@ -144,8 +146,8 @@ func buildArgs(base, extra []string) ([]string, bool) {
 	}
 	out, i := make([]string, 0, len(base)), 0
 	for _, a := range base {
-		if a == "{}" {
-			a, i = extra[i], i+1
+		if strings.Contains(a, "{}") {
+			a, i = strings.Replace(a, "{}", extra[i], 1), i+1
 		}
 		out = append(out, a)
 	}

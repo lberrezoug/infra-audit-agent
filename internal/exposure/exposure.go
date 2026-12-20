@@ -11,6 +11,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"net/url"
 	"regexp"
 	"strings"
 
@@ -103,6 +104,22 @@ var Common = []Check{
 }
 
 // Laravel checks, run on the domain of a Laravel application.
+// Under moves checks below a web path (an application in a sub-folder of a
+// site); each segment of the path is escaped for the URL.
+func Under(sub string, checks []Check) []Check {
+	parts := strings.Split(strings.Trim(sub, "/"), "/")
+	for i, p := range parts {
+		parts[i] = url.PathEscape(p)
+	}
+	prefix := "/" + strings.Join(parts, "/")
+	out := make([]Check, len(checks))
+	for i, c := range checks {
+		c.Path, c.ID = prefix+c.Path, prefix+c.ID
+		out[i] = c
+	}
+	return out
+}
+
 var Laravel = []Check{
 	{ID: "/.env", Path: "/.env", Sig: Env},
 	{ID: "/composer.lock", Path: "/composer.lock", Sig: notHTML(contains(`"packages"`, `"content-hash"`))},

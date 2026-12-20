@@ -53,12 +53,20 @@ func (Apps) Collect(ctx context.Context, d collect.Deps) (map[string]any, error)
 			}
 			l["app_debug"] = strings.EqualFold(env["APP_DEBUG"], "true")
 		}
+		matched := false
 		for _, dom := range sortedKeys(sites) {
 			site := sites[dom]
 			if root := site.root; root == app || root == app+"/public" {
 				l["domain"], l["public_root_ok"] = dom, root == app+"/public"
 				l["exposed_files"] = exposed(ctx, d, site, dom, exposure.Laravel)
+				matched = true
 			}
+		}
+		// An application inside the folder a site serves (httpdocs/@core) is
+		// reachable under that path: its files are probed there.
+		if dom, sub := servedUnder(sites, app); !matched && dom != "" {
+			l["domain"], l["public_root_ok"], l["web_path"] = dom, false, siteText("path", sub)
+			l["exposed_files"] = exposed(ctx, d, sites[dom], dom, exposure.Under(sub, exposure.Laravel))
 		}
 		laravel = append(laravel, l)
 	}
@@ -260,6 +268,22 @@ func exposed(ctx context.Context, d collect.Deps, site hostedSite, dom string, c
 		out = append(out, f)
 	}
 	return out
+}
+
+// servedUnder finds the site whose document root holds the application
+// folder (the deepest one) and the web path of the folder below it.
+func servedUnder(sites map[string]hostedSite, app string) (string, string) {
+	best, sub := "", ""
+	for _, dom := range sortedKeys(sites) {
+		root := sites[dom].root
+		if root == "" || !strings.HasPrefix(app, root+"/") {
+			continue
+		}
+		if best == "" || len(root) > len(sites[best].root) {
+			best, sub = dom, "/"+strings.TrimPrefix(app, root+"/")
+		}
+	}
+	return best, sub
 }
 
 // siteProber returns the prober for a site: plain HTTP on port 80 when the

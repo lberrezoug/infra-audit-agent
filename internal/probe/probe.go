@@ -48,6 +48,14 @@ func PlainHTTP(p Prober) Prober {
 	return p
 }
 
+// Slower returns the same prober with f times the time per request (second
+// pass on a site whose slow pages timed out).
+func (l *Local) Slower(f int) Prober {
+	c := *l
+	c.Timeout = l.Timeout * time.Duration(f)
+	return &c
+}
+
 // NewLocal returns a prober for the HTTPS port.
 func NewLocal() *Local { return &Local{Port: "443", Timeout: 5 * time.Second} }
 

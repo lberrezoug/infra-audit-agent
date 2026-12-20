@@ -8,6 +8,19 @@ import (
 
 var forbiddenArg = regexp.MustCompile(`^(apply|--?update.*|--?set.*|--enable.*|--disable.*|--install.*|--uninstall|--remove.*|--clean.*|--updates-info|--apply-recommendations|--run|--start|--stop|--restart|db:apply-settings|db:revert-settings|revert|-y|--create|--delete|--ban|--unban|installer|--wp-cli)$`)
 
+var dnfFolderOpt = regexp.MustCompile(`^--setopt=(system_cachedir|cachedir|logdir|persistdir)=\{\}$`)
+
+func TestDnfFolderOnlyInTheAgentTemp(t *testing.T) {
+	for _, bad := range []string{"/var/cache/dnf", "/tmp/reperio-dnf-1/../../etc", "/tmp/x", "-x"} {
+		if dnfTempDir.MatchString(bad) {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+	if !dnfTempDir.MatchString("/tmp/reperio-dnf-123456") {
+		t.Fatal("agent folder refused")
+	}
+}
+
 func TestAllowlistHasNoForbiddenCommand(t *testing.T) {
 	seen := map[string]bool{}
 	for _, s := range Allowlist() {
@@ -19,6 +32,11 @@ func TestAllowlistHasNoForbiddenCommand(t *testing.T) {
 			t.Errorf("%s: path must be absolute", s.ID)
 		}
 		for i, a := range s.Args {
+			// The one exception: dnf told to keep its lists in the private folder of
+			// the agent (checked by dnfTempDir), never a setting of the server.
+			if s.Path == "/usr/bin/dnf" && dnfFolderOpt.MatchString(a) && s.ExtraPattern == dnfTempDir {
+				continue
+			}
 			if forbiddenArg.MatchString(a) {
 				t.Errorf("%s: forbidden argument %q", s.ID, a)
 			}
