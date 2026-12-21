@@ -149,11 +149,11 @@ func TestStartupFileNameMustBePlain(t *testing.T) {
 }
 
 func TestRefusedForNowIsNotProofOfAbsence(t *testing.T) {
-	// 429 and 5xx say nothing about the file; 403 and 404 are what an
-	// attacker gets too.
+	// 429 and 502-504 say nothing about the file; 403, 404 and 500 (the
+	// application failed on that address) are what an attacker gets too.
 	for _, tt := range []struct {
 		code, errors int
-	}{{403, 0}, {404, 0}, {410, 0}, {421, 1}, {429, 1}, {500, 1}, {503, 1}} {
+	}{{403, 0}, {404, 0}, {410, 0}, {421, 1}, {429, 1}, {500, 0}, {503, 1}} {
 		p := probe.Fake{Responses: map[string]probe.Response{
 			"a.test/":     resp(200, "<html></html>"),
 			"a.test/.env": resp(tt.code, ""),
@@ -166,10 +166,30 @@ func TestRefusedForNowIsNotProofOfAbsence(t *testing.T) {
 }
 
 func TestRootAndCanaryRefusedForNowArePartial(t *testing.T) {
-	p := probe.Fake{Defaults: map[string]probe.Response{"a.test": resp(503, "")}}
-	if s := Look(context.Background(), p, "192.0.2.1", "a.test", nil); !s.Reachable || s.Errors != 2 {
-		t.Errorf("reachable %v errors %d, want 2 (home page and canary)", s.Reachable, s.Errors)
-	} else if s.Headers != nil {
-		t.Errorf("headers of an error page say nothing about the site: %v", s.Headers)
+	// The home page in maintenance (503) but other pages refused for now (429):
+	// not the same answer everywhere, so the result stays partial.
+	p := probe.Fake{Responses: map[string]probe.Response{"a.test/": resp(503, "")},
+		Defaults: map[string]probe.Response{"a.test": resp(429, "")}}
+	if s := Look(context.Background(), p, "192.0.2.1", "a.test", nil); !s.Reachable || s.Errors != 1 || s.Maintenance != 0 {
+		t.Errorf("reachable %v errors %d maintenance %d, want 1 error (canary)", s.Reachable, s.Errors, s.Maintenance)
+	}
+}
+
+func TestFailedProbesSayWhy(t *testing.T) {
+	p := probe.Fake{Responses: map[string]probe.Response{
+		"a.test/":     resp(200, "<html></html>"),
+		"a.test/.env": resp(503, ""),
+	}, Defaults: map[string]probe.Response{"a.test": resp(404, "")}}
+	s := Look(context.Background(), p, "192.0.2.1", "a.test", []Check{{ID: "/.env", Path: "/.env", Sig: Env}})
+	if len(s.Failed) != 1 || s.Failed[0] != "/.env: HTTP 503" {
+		t.Fatalf("%v", s.Failed)
+	}
+}
+
+func TestASiteInMaintenanceIsChecked(t *testing.T) {
+	p := probe.Fake{Defaults: map[string]probe.Response{"a.test": resp(503, "<html>maintenance</html>")}}
+	s := Look(context.Background(), p, "192.0.2.1", "a.test", []Check{{ID: "/.env", Path: "/.env", Sig: Env}})
+	if s.Errors != 0 || s.Maintenance != 503 || len(s.Files) != 0 {
+		t.Fatalf("%+v", s)
 	}
 }

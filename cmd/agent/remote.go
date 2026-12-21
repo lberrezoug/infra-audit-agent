@@ -31,7 +31,17 @@ type remoteEnv struct {
 	// Perm installs a permanent agent when the code asks for one.
 	Perm   permEnv
 	IsRoot func() bool
+	// Detach starts this command again in the background, out of the SSH
+	// session, writing to LogPath; nil runs in the foreground (tests, child).
+	Detach  func(logPath string) (exited <-chan int, err error)
+	LogPath string
+	// LockPath stops a second audit while one runs (empty: no lock).
+	LockPath string
+	Now      func() time.Time
 }
+
+// enrolledMark is the line the parent waits for in the log of the child.
+const enrolledMark = "Enrolled as "
 
 var codePattern = regexp.MustCompile(`^[0-9A-Z]{4}(-[0-9A-Z]{4}){3,5}$`)
 
@@ -44,6 +54,7 @@ func remote(args []string, stdout, stderr io.Writer, env remoteEnv) int {
 	platform := fl.String("platform", "", "https:// address of the platform")
 	code := fl.String("code", "", "one-time install code (default: $REPERIO_CODE)")
 	keep := fl.Bool("keep", false, "do not remove the agent binary at the end")
+	_ = fl.Bool("foreground", false, "stay attached to the terminal (default: the audit goes on in the background)")
 	err := fl.Parse(args)
 	if err == nil && *code == "" {
 		*code = env.Getenv("REPERIO_CODE")
@@ -55,7 +66,7 @@ func remote(args []string, stdout, stderr io.Writer, env remoteEnv) int {
 	if *keep {
 		env.Self = ""
 	}
-	defer removeSelf(env.Self, stderr)
+	foreground := env.Detach == nil
 	c := strings.ToUpper(strings.TrimSpace(*code))
 	if !codePattern.MatchString(c) {
 		fmt.Fprintln(stderr, "invalid code: copy the command again from the platform")
@@ -66,6 +77,35 @@ func remote(args []string, stdout, stderr io.Writer, env remoteEnv) int {
 		fmt.Fprintln(stderr, "run it as root")
 		return 2
 	}
+	if env.LockPath != "" {
+		// Checked before the log is replaced and before the binary is removed:
+		// both belong to the audit running.
+		release, ok := lockRun(env.LockPath)
+		if !ok {
+			fmt.Fprintln(stderr, "another Reperio audit is running on this server: wait for its end (see "+env.LogPath+")")
+			return 7
+		}
+		if !foreground {
+			release() // the child takes it again
+		} else {
+			defer release()
+		}
+	}
+	if !foreground {
+		// The child removes the binary at its end; the parent leaves it.
+		return detach(stdout, stderr, env)
+	}
+	defer removeSelf(env.Self, stderr)
+	now := time.Now
+	if env.Now != nil {
+		now = env.Now
+	}
+	started := now()
+	fmt.Fprintf(stdout, "Audit started: %s (server time)\n", started.Format("2006-01-02 15:04:05"))
+	defer func() {
+		end := now()
+		fmt.Fprintf(stdout, "Audit ended: %s (server time), took %s\n", end.Format("2006-01-02 15:04:05"), end.Sub(started).Round(time.Second))
+	}()
 	client, err := env.Client(*platform)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
@@ -83,7 +123,7 @@ func remote(args []string, stdout, stderr io.Writer, env remoteEnv) int {
 		fmt.Fprintf(stderr, "enrollment failed: %v\n", err)
 		return 5
 	}
-	fmt.Fprintf(stdout, "Enrolled as %s (%s). The audit takes a few minutes.\n", enr.Server, enr.Client)
+	fmt.Fprintf(stdout, "%s%s (%s).\n", enrolledMark, enr.Server, enr.Client)
 	if enr.Mode == "permanent" {
 		return installPermanent(stdout, stderr, env, *platform, enr, priv)
 	}
@@ -124,8 +164,51 @@ func remote(args []string, stdout, stderr io.Writer, env remoteEnv) int {
 		keepAudit(doc, env.Fallback, stderr)
 		return 6
 	}
-	fmt.Fprintf(stdout, "ok (audit %d)\nRemoving the agent and its temporary files ... done. Nothing is left on this server.\n", run)
+	left := "Nothing is left on this server."
+	if env.LogPath != "" {
+		left = "Only this log is left: " + env.LogPath + " (delete it when you like)."
+	}
+	fmt.Fprintf(stdout, "ok (audit %d)\nRemoving the agent and its temporary files ... done. %s\n", run, left)
 	return 0
+}
+
+// detach starts the audit in the background and follows its log until the
+// enrollment is done (or failed): closing the SSH session then stops nothing.
+func detach(stdout, stderr io.Writer, env remoteEnv) int {
+	exited, err := env.Detach(env.LogPath)
+	if err != nil {
+		fmt.Fprintf(stderr, "cannot start the audit in the background: %v\n", err)
+		return 1
+	}
+	shown := 0
+	show := func() string {
+		b, _ := os.ReadFile(env.LogPath) // #nosec G304 -- fixed path set by main
+		if len(b) > shown {
+			_, _ = stdout.Write(b[shown:])
+			shown = len(b)
+		}
+		return string(b)
+	}
+	deadline := time.After(3 * time.Minute)
+	tick := time.NewTicker(300 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		select {
+		case code := <-exited:
+			show()
+			return code
+		case <-deadline:
+			show()
+			fmt.Fprintf(stdout, "\nThe audit goes on in the background. Follow it with: tail -f %s\n", env.LogPath)
+			return 0
+		case <-tick.C:
+			if strings.Contains(show(), enrolledMark) {
+				fmt.Fprintf(stdout, "\nThe audit runs in the background: you can close this session, it goes on.\n"+
+					"Follow its progress with: tail -f %s\n(start and end time, and how long it took, are written in it)\n", env.LogPath)
+				return 0
+			}
+		}
+	}
 }
 
 // installPermanent installs the agent for good, runs the first audit into

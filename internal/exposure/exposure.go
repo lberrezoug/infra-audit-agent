@@ -11,9 +11,13 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
+	"io"
+	"net"
 	"net/url"
 	"regexp"
 	"strings"
+	"syscall"
 
 	"agent/internal/probe"
 )
@@ -145,11 +149,14 @@ func Node(startup string) []Check {
 // Site is what one site shows.
 type Site struct {
 	Reachable bool
-	CatchAll  bool            // a page that cannot exist answers 200
-	Errors    int             // probes that got no answer: the result is partial
-	Files     []string        // IDs of exposed files
-	InfoPages []string        // IDs of exposed information pages
-	Headers   map[string]bool // protection headers and version disclosure
+	CatchAll  bool     // a page that cannot exist answers 200
+	Errors    int      // probes that got no answer: the result is partial
+	Failed    []string // which ones, and why ("/.env: timeout")
+	// Maintenance is the status a site answers to every address (0: none).
+	Maintenance int
+	Files       []string        // IDs of exposed files
+	InfoPages   []string        // IDs of exposed information pages
+	Headers     map[string]bool // protection headers and version disclosure
 }
 
 // Look runs the checks against one site. The root page gives the headers; a
@@ -159,31 +166,74 @@ func Look(ctx context.Context, p probe.Prober, ip, host string, checks []Check) 
 	if p == nil || ip == "" {
 		return s
 	}
+	s.Failed = []string{}
 	root, err := p.Get(ctx, ip, host, "/")
 	if err != nil {
 		return s
 	}
 	s.Reachable = true
+	// A site in maintenance answers the same status (often 503) for every address:
+	// that is its answer to anyone, so pages that get it are not missing answers.
+	maintenance := 0
 	if noAnswer(root.Code) {
-		s.Errors++ // an error page: its headers say nothing about the site
-	} else {
-		s.Headers = headers(root)
+		maintenance = root.Code
 	}
+	s.Headers = headers(root)
 	canary, err := Canary(ctx, p, ip, host)
 	if err != nil {
-		s.Errors++
+		s.Failed = append(s.Failed, "page that cannot exist: "+reason(err, 0))
 	}
 	s.CatchAll = canary != nil
-	var errs int
-	s.Files, s.InfoPages, errs = Files(ctx, p, ip, host, checks, canary)
-	s.Errors += errs
+	var failed []string
+	s.Files, s.InfoPages, failed = Files(ctx, p, ip, host, checks, canary)
+	s.Failed = append(s.Failed, failed...)
+	if maintenance != 0 {
+		same := fmt.Sprintf("HTTP %d", maintenance)
+		kept := []string{}
+		for _, f := range s.Failed {
+			if !strings.HasSuffix(f, same) {
+				kept = append(kept, f)
+			}
+		}
+		if len(kept) < len(s.Failed) {
+			s.Maintenance = maintenance
+		}
+		s.Failed = kept
+	}
+	s.Errors = len(s.Failed)
 	return s
 }
 
 // noAnswer is true for a status that says nothing about the page asked for:
-// too many requests, wrong site, server error. 403 is an answer: the web
-// server or its application firewall refuses the file to everyone.
-func noAnswer(code int) bool { return code == 421 || code == 429 || code >= 500 }
+// wrong site, too many requests, a site or gateway not available (502-504).
+// 403 is an answer (refused to everyone), and so is 500: the application
+// failed on that address, so the file was not handed out.
+func noAnswer(code int) bool { return code == 421 || code == 429 || (code >= 502 && code <= 504) }
+
+// reason says in a few words why a probe got no answer (no detail of the site).
+func reason(err error, code int) string {
+	if code != 0 {
+		return fmt.Sprintf("HTTP %d", code)
+	}
+	var ne net.Error
+	switch {
+	case errors.Is(err, errNoAnswer):
+		var code int
+		if _, scanErr := fmt.Sscanf(err.Error()[strings.LastIndex(err.Error(), "HTTP "):], "HTTP %d", &code); scanErr == nil {
+			return fmt.Sprintf("HTTP %d", code)
+		}
+		return "no answer"
+	case errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout()):
+		return "timeout"
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return "connection refused"
+	case errors.Is(err, syscall.ECONNRESET) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF):
+		return "connection cut"
+	case err != nil && strings.Contains(strings.ToLower(err.Error()), "tls"):
+		return "TLS error"
+	}
+	return "error"
+}
 
 var errNoAnswer = errors.New("the site did not answer for this page")
 
@@ -195,7 +245,7 @@ func Canary(ctx context.Context, p probe.Prober, ip, host string) ([]byte, error
 		return nil, err
 	}
 	if noAnswer(c.Code) {
-		return nil, errNoAnswer
+		return nil, fmt.Errorf("%w: HTTP %d", errNoAnswer, c.Code)
 	}
 	if c.Code != 200 {
 		return nil, nil
@@ -210,16 +260,20 @@ func Canary(ctx context.Context, p probe.Prober, ip, host string) ([]byte, error
 // between files and information pages. canary is the body of a page that
 // cannot exist when the site answers everything (nil otherwise): an identical
 // answer is never counted.
-func Files(ctx context.Context, p probe.Prober, ip, host string, checks []Check, canary []byte) (files, info []string, errs int) {
-	files, info = []string{}, []string{}
+func Files(ctx context.Context, p probe.Prober, ip, host string, checks []Check, canary []byte) (files, info, failed []string) {
+	files, info, failed = []string{}, []string{}, []string{}
 	seen := map[string]bool{}
 	for _, c := range checks {
 		if seen[c.ID] {
 			continue
 		}
 		r, err := p.Get(ctx, ip, host, c.Path)
-		if err != nil || noAnswer(r.Code) {
-			errs++
+		if err != nil {
+			failed = append(failed, c.ID+": "+reason(err, 0))
+			continue
+		}
+		if noAnswer(r.Code) {
+			failed = append(failed, c.ID+": "+reason(nil, r.Code))
 			continue
 		}
 		if r.Code != 200 || len(r.Body) == 0 || (canary != nil && bytes.Equal(r.Body, canary)) || (!c.HTML && servedAsHTML(r)) || !c.Sig(r.Body) {
@@ -232,7 +286,7 @@ func Files(ctx context.Context, p probe.Prober, ip, host string, checks []Check,
 			files = append(files, c.ID)
 		}
 	}
-	return files, info, errs
+	return files, info, failed
 }
 
 func headers(r probe.Response) map[string]bool {

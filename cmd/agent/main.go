@@ -22,7 +22,7 @@ import (
 const usage = `usage:
   agent version
   agent audit --out FILE [--only a,b] [--deep]
-  REPERIO_CODE=CODE agent run --platform https://HOST [--keep]
+  REPERIO_CODE=CODE agent run --platform https://HOST [--keep] [--foreground]
   agent tick        (permanent agent, started by its systemd timer)
   agent uninstall   (removes the permanent agent, even offline)
 `
@@ -43,6 +43,16 @@ func hostPerm() permEnv {
 	}
 }
 
+// hasFlag reports whether a flag without value is among the arguments.
+func hasFlag(args []string, name string) bool {
+	for _, a := range args {
+		if a == "--"+name || a == "-"+name || a == "--"+name+"=true" || a == "-"+name+"=true" {
+			return true
+		}
+	}
+	return false
+}
+
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprint(stderr, usage)
@@ -59,8 +69,14 @@ func run(args []string, stdout, stderr io.Writer) int {
 		audit := func(a []string, o, e io.Writer) int {
 			return audit(a, o, e, auditEnv{Run: runner.New(runner.Allowlist()), FS: safefs.NewRoot("/"), Modules: collectors.Modules(), Probe: probe.NewLocal()})
 		}
-		return remote(args[1:], stdout, stderr, remoteEnv{Audit: audit, Self: self, Fallback: "/root/reperio-audit.json", TempDir: "/root", Client: upload.New, Getenv: os.Getenv,
-			Perm: hostPerm(), IsRoot: func() bool { return os.Geteuid() == 0 }})
+		env := remoteEnv{Audit: audit, Self: self, Fallback: "/root/reperio-audit.json", TempDir: "/root", Client: upload.New, Getenv: os.Getenv,
+			Perm: hostPerm(), IsRoot: func() bool { return os.Geteuid() == 0 },
+			LogPath: "/root/reperio-audit.log", LockPath: "/root/.reperio-audit.lock"}
+		// In the background by default: a closed SSH session stops nothing.
+		if os.Getenv(detachedEnv) == "" && !hasFlag(args[1:], "foreground") {
+			env.Detach = detachSelf(self, args)
+		}
+		return remote(args[1:], stdout, stderr, env)
 	case "tick":
 		_ = syscall.Setpriority(syscall.PRIO_PROCESS, 0, 10)
 		return tick(stdout, stderr, hostPerm())

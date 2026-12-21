@@ -259,8 +259,8 @@ func exposed(ctx context.Context, d collect.Deps, site hostedSite, dom string, c
 	}
 	p := siteProber(d.Probe, site.ssl)
 	canary, err := exposure.Canary(ctx, p, site.ip, dom)
-	files, _, errs := exposure.Files(ctx, p, site.ip, dom, checks, canary)
-	if len(files) == 0 && (err != nil || errs > 0) {
+	files, _, failed := exposure.Files(ctx, p, site.ip, dom, checks, canary)
+	if len(files) == 0 && (err != nil || len(failed) > 0) {
 		return nil // some answers are missing: unknown, not clean
 	}
 	out := []any{}

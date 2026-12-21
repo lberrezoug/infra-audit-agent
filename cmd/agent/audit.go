@@ -97,7 +97,9 @@ func audit(args []string, stdout, stderr io.Writer, env auditEnv) int {
 		return 1
 	}
 	finished := startWatchdog(env, *out, *deep, stderr)
-	deps := collect.Deps{Run: runner.Memo(env.Run, "domains", "site-info"), FS: env.FS, Probe: env.Probe, Deep: *deep, Progress: progress(stdout)}
+	deps := collect.Deps{Run: runner.Memo(env.Run, "domains", "site-info"), FS: env.FS, Probe: env.Probe, Deep: *deep}
+	steps := progress(stdout)
+	deps.Progress, deps.Detail = steps.Step, steps.Detail
 	for _, c := range cs {
 		if c.Name() == "web" {
 			// PHP workers of quiet sites live a few seconds: watch them during the whole audit.

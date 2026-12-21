@@ -77,6 +77,9 @@ func Allowlist() []Spec {
 		p("advisor-rating", "ext", "advisor", "--rating", "-format", "json"),
 		p("advisor-list", "ext", "advisor", "--advice-list", "-format", "json"),
 		p("mfa-accounts", "ext", "mfa", "accounts", "--json"),
+		// Tools & Settings > Restrict Administrative Access: the policy (misc) and
+		// the number of networks listed (cp_access); never the addresses.
+		p("admin-access", "db", "-Ne", "select coalesce((select val from misc where param = 'access_policy'), 'allow'), (select count(*) from cp_access where type = 'allow'), (select count(*) from cp_access where type = 'deny')"),
 		// Never "repair mysql": even with -n it creates and drops a test database and user.
 		{ID: "repair-db", Path: plesk, Args: []string{"repair", "db", "-n"}, Timeout: 300 * time.Second},
 		{ID: "repair-fs", Path: plesk, Args: []string{"repair", "fs", "-n"}, Timeout: 300 * time.Second},

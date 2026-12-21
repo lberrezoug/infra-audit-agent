@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"agent/internal/collect"
 	"agent/internal/privacy"
@@ -26,6 +27,7 @@ func (Security) Applies(collect.Env) bool { return true }
 func (Security) Collect(ctx context.Context, d collect.Deps) (map[string]any, error) {
 	f := map[string]any{}
 	var errs []string
+	f["service_certs"] = readServiceCerts(ctx, d.FS, time.Now())
 	if out, err := run(ctx, d, "sshd-config"); err == nil {
 		if s, err := parseSshd(out); err == nil {
 			f["sshd"] = s

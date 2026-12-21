@@ -6,6 +6,7 @@ import (
 	"io"
 	"io/fs"
 	"strings"
+	"sync"
 	"time"
 
 	"agent/internal/collect"
@@ -29,26 +30,58 @@ var labels = map[string]string{
 	"wordpress": "WordPress sites",
 }
 
-// progress prints one line per step on w: what is read, then how it ended.
-func progress(w io.Writer) func(int, int, string, bool, report.Status, time.Duration) {
-	return func(step, total int, name string, done bool, status report.Status, took time.Duration) {
-		label := labels[name]
-		if label == "" {
-			label = name
-		}
-		if !done {
-			fmt.Fprintf(w, "[%2d/%d] Reading %s ... ", step, total, label)
-			return
-		}
-		switch status {
-		case report.StatusOK:
-			fmt.Fprintf(w, "done (%s)\n", took.Round(time.Second))
-		case report.StatusNotApplicable:
-			fmt.Fprintln(w, "not present on this server")
-		default:
-			fmt.Fprintln(w, "partly unreadable (reported as unknown)")
-		}
+// stepLog prints one line per step: the time, what is read, then how it
+// ended. A long step may print details in between (Detail); its end is then
+// printed on a line of its own.
+type stepLog struct {
+	mu    sync.Mutex
+	w     io.Writer
+	now   func() time.Time
+	open  bool // a step line waits for its end
+	label string
+	step  string
+}
+
+// progress prints the steps on w with the local time of the server.
+func progress(w io.Writer) *stepLog { return &stepLog{w: w, now: time.Now} }
+
+// Step is collect.Deps.Progress.
+func (l *stepLog) Step(step, total int, name string, done bool, status report.Status, took time.Duration) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	label := labels[name]
+	if label == "" {
+		label = name
 	}
+	if !done {
+		l.step, l.label = fmt.Sprintf("[%2d/%d]", step, total), label
+		fmt.Fprintf(l.w, "%s %s Reading %s ... ", l.now().Format("15:04:05"), l.step, label)
+		l.open = true
+		return
+	}
+	if !l.open {
+		fmt.Fprintf(l.w, "%s %s End of %s: ", l.now().Format("15:04:05"), l.step, label)
+	}
+	l.open = false
+	switch status {
+	case report.StatusOK:
+		fmt.Fprintf(l.w, "done (%s)\n", took.Round(time.Second))
+	case report.StatusNotApplicable:
+		fmt.Fprintln(l.w, "not present on this server")
+	default:
+		fmt.Fprintln(l.w, "partly unreadable (reported as unknown)")
+	}
+}
+
+// Detail is collect.Deps.Detail: a line of progress inside a long step.
+func (l *stepLog) Detail(msg string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.open {
+		fmt.Fprintln(l.w)
+		l.open = false
+	}
+	fmt.Fprintf(l.w, "%s         %s\n", l.now().Format("15:04:05"), msg)
 }
 
 // announce says that nothing is changed, what the inventory found and which

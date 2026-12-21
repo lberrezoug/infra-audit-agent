@@ -3,6 +3,7 @@ package collectors
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"path"
 	"regexp"
@@ -49,7 +50,14 @@ func (c Integrity) Collect(ctx context.Context, d collect.Deps) (map[string]any,
 	f["packages"] = packageFacts(pctx, d)
 	cancel()
 	sctx, cancel := withMargin(ctx, 20*time.Second)
-	r := scan.Sites(sctx, d.FS, now(), scan.DefaultLimits)
+	lim := scan.DefaultLimits
+	if d.Detail != nil {
+		start := time.Now()
+		lim.OnSite = func(done, total, files int, bytes int64) {
+			d.Detail(fmt.Sprintf("website files: %d/%d sites read, %d files, %.1f GB, %s", done, total, files, float64(bytes)/(1<<30), time.Since(start).Round(time.Second)))
+		}
+	}
+	r := scan.Sites(sctx, d.FS, now(), lim)
 	cancel()
 	ws := map[string]any{"status": string(r.Status), "files_scanned": r.FilesScanned, "bytes_read": r.BytesRead}
 	if r.NotScanned > 0 {

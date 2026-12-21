@@ -13,6 +13,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"agent/internal/runner"
@@ -40,12 +42,16 @@ type Limits struct {
 	// its start (metadata) or at its end (appended), never in the middle.
 	MaxImageBytes int64
 	RecentDays    int
+	// OnSite is told after each site directory (nil: silent).
+	OnSite func(done, total, files int, bytes int64)
 }
 
-// DefaultLimits: 300 000 entries, 1 GB read, 2 MB per file, "recent" is 30 days.
-// DefaultLimits: the time of the audit is the real bound (45 minutes with the
-// deep checks); these only stop a runaway scan.
-var DefaultLimits = Limits{MaxFiles: 5000000, MaxBytes: 64 << 30, MaxFileBytes: 2 << 20, MaxImageBytes: 256 << 10, RecentDays: 30}
+// Readers is the number of files read at once during the scan.
+const Readers = 3
+
+// DefaultLimits only stop a runaway scan (a loop of mounts, a disk that never
+// ends): a real server, however large, is read to the end.
+var DefaultLimits = Limits{MaxFiles: 50000000, MaxBytes: 2 << 40, MaxFileBytes: 2 << 20, MaxImageBytes: 256 << 10, RecentDays: 30}
 
 // Site holds the counters of one vhost directory.
 type Site struct {
@@ -162,6 +168,7 @@ func Sites(ctx context.Context, fsys fs.FS, now time.Time, l Limits) Result {
 			left++
 		}
 	}
+	total := left
 	for _, e := range entries {
 		if !e.IsDir() || notSites[e.Name()] { // a link is not a directory entry
 			continue
@@ -174,7 +181,70 @@ func Sites(ctx context.Context, fsys fs.FS, now time.Time, l Limits) Result {
 		// when the scan stops inside it, merged only if it found something).
 		s := &Site{Domain: name}
 		status := Status("")
+		// The walk hands files to a few readers: reading and matching is most
+		// of the time on a large server (all at low priority, like the agent).
+		type job struct {
+			p            string
+			isPHP, isImg bool
+		}
+		jobs := make(chan job, 64)
+		var mu sync.Mutex
+		var stop atomic.Bool
+		var wg sync.WaitGroup
+		for i := 0; i < Readers; i++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for j := range jobs {
+					if stop.Load() || ctx.Err() != nil {
+						continue // drain the queue
+					}
+					limit := l.MaxFileBytes
+					if j.isImg && l.MaxImageBytes > 0 {
+						limit = l.MaxImageBytes
+					}
+					b, info, partial, err := read(fsys, j.p, limit)
+					var suspicious, image, static bool
+					if err == nil {
+						suspicious = j.isPHP && Suspicious(b)
+						image = j.isImg && phpOpen.Match(b)
+						static = j.isPHP && InStaticDir(j.p) && !harmless(b)
+					}
+					mu.Lock()
+					switch {
+					case err != nil:
+						s.Unreadable++ // a file that cannot be read, or that vanished
+					case stop.Load():
+					default:
+						if partial && !j.isImg { // images are read at both ends on purpose
+							s.SkippedLarge++
+						}
+						res.FilesScanned++
+						if res.BytesRead += int64(len(b)); res.BytesRead > l.MaxBytes {
+							status = StatusTooLarge
+							stop.Store(true)
+						}
+						if suspicious {
+							s.Suspicious++
+							if info.ModTime().After(recent) {
+								s.SuspiciousRecent++
+							}
+						}
+						if image {
+							s.ImagesWithPHP++
+						}
+						if static {
+							s.PHPInStaticDirs++
+						}
+					}
+					mu.Unlock()
+				}
+			}()
+		}
 		w, err := safefs.Walk(ctx, fsys, path.Join(vhosts, e.Name()), l.MaxFiles-visited, func(p string, d fs.DirEntry) error {
+			if stop.Load() {
+				return fs.SkipAll
+			}
 			if !d.Type().IsRegular() {
 				return nil // a linked directory is never entered
 			}
@@ -183,39 +253,22 @@ func Sites(ctx context.Context, fsys fs.FS, now time.Time, l Limits) Result {
 				return nil
 			}
 			if isPHP {
+				mu.Lock()
 				s.PHPFiles++
+				mu.Unlock()
 			}
-			limit := l.MaxFileBytes
-			if isImg && l.MaxImageBytes > 0 {
-				limit = l.MaxImageBytes
-			}
-			b, info, partial, err := read(fsys, p, limit)
-			if err != nil {
-				s.Unreadable++ // a file that cannot be read, or that vanished
-				return nil
-			}
-			if partial && !isImg { // images are read at both ends on purpose
-				s.SkippedLarge++
-			}
-			res.FilesScanned++
-			if res.BytesRead += int64(len(b)); res.BytesRead > l.MaxBytes {
-				status = StatusTooLarge
-				return fs.SkipAll
-			}
-			switch {
-			case isPHP && Suspicious(b):
-				s.Suspicious++
-				if info.ModTime().After(recent) {
-					s.SuspiciousRecent++
-				}
-			case isImg && phpOpen.Match(b):
-				s.ImagesWithPHP++
-			}
-			if isPHP && InStaticDir(p) && !harmless(b) {
-				s.PHPInStaticDirs++
+			select {
+			case jobs <- job{p, isPHP, isImg}:
+			case <-ctx.Done():
+				return ctx.Err()
 			}
 			return nil
 		})
+		close(jobs)
+		wg.Wait()
+		if err == nil && ctx.Err() != nil {
+			err = ctx.Err() // stopped while the readers finished
+		}
 		visited += w.Entries
 		s.Unreadable += w.Unreadable // directories that cannot be listed
 		switch {
@@ -239,6 +292,9 @@ func Sites(ctx context.Context, fsys fs.FS, now time.Time, l Limits) Result {
 		}
 		merge(sites, s)
 		left--
+		if l.OnSite != nil {
+			l.OnSite(total-left, total, res.FilesScanned, res.BytesRead)
+		}
 	}
 	for _, s := range sites {
 		res.Sites = append(res.Sites, *s)

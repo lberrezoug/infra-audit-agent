@@ -107,9 +107,10 @@ func TestSitesStopsAtBounds(t *testing.T) {
 	}
 	l = DefaultLimits
 	l.MaxBytes = 50
-	// The sites scanned to the end are kept; the one stopped and the rest are counted.
+	// The sites scanned to the end are kept; the one stopped and the rest are
+	// counted (the stopped one is kept too when it already found something).
 	r := Sites(context.Background(), m, now, l)
-	if r.Status != StatusTooLarge || r.NotScanned == 0 || len(r.Sites)+r.NotScanned > len(labSiteNames(m)) {
+	if r.Status != StatusTooLarge || r.NotScanned == 0 || len(r.Sites)+r.NotScanned > len(labSiteNames(m))+1 {
 		t.Errorf("byte bound: %+v", r)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -275,11 +276,11 @@ func TestAStoppedSiteKeepsWhatItFound(t *testing.T) {
 	shell := []byte(`<?php eval(base64_decode($_POST["x"])); ?>`)
 	m := fstest.MapFS{
 		"var/www/vhosts/a.test/httpdocs/a.php": {Data: shell},
-		"var/www/vhosts/a.test/httpdocs/b.php": {Data: make([]byte, 500)},
+		"var/www/vhosts/a.test/httpdocs/b.php": {Data: make([]byte, 5)},
 		"var/www/vhosts/b.test/httpdocs/c.php": {Data: []byte("<?php echo 1;")},
 	}
 	l := DefaultLimits
-	l.MaxBytes = int64(len(shell)) + 10
+	l.MaxBytes = int64(len(shell)) + 2 // passed after both files of a.test, in any order
 	r := Sites(context.Background(), m, now, l)
 	if r.Status != StatusTooLarge || site(r, "a.test").Suspicious != 1 || r.NotScanned != 2 || len(r.NotScannedSites) != 2 || r.NotScannedSites[1] != "b.test" {
 		t.Fatalf("%+v", r)

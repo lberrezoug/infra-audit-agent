@@ -95,6 +95,11 @@ func (Plesk) Collect(ctx context.Context, d collect.Deps) (map[string]any, error
 			f["mfa_accounts_total"], f["mfa_accounts_enabled"], f["mfa_admins_without"] = len(accs), on, adminsOff
 		}
 	}
+	if out, err := run(ctx, d, "admin-access"); err == nil {
+		if a, ok := adminAccess(out); ok {
+			f["admin_access"] = a
+		}
+	}
 	f["repair_checks"] = repairChecks(ctx, d)
 	return f, nil
 }
@@ -161,4 +166,21 @@ func sections(b []byte) map[string]string {
 		}
 	}
 	return m
+}
+
+// adminAccess reads the restriction of the panel to some networks: policy
+// "deny" with networks allowed is a real restriction ("restricted"); policy
+// "allow" only blocks the networks listed.
+func adminAccess(out []byte) (map[string]any, bool) {
+	fields := strings.Fields(strings.TrimSpace(string(out)))
+	if len(fields) != 3 || (fields[0] != "allow" && fields[0] != "deny") {
+		return nil, false
+	}
+	allow, err1 := strconv.Atoi(fields[1])
+	deny, err2 := strconv.Atoi(fields[2])
+	if err1 != nil || err2 != nil {
+		return nil, false
+	}
+	return map[string]any{"policy": fields[0], "allowed_networks": allow, "denied_networks": deny,
+		"restricted": fields[0] == "deny" && allow > 0}, true
 }

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"agent/internal/upload"
 )
@@ -113,5 +114,97 @@ func TestRunRefusesABadCodeOrAddress(t *testing.T) {
 			t.Errorf("%v: exit %d", args, code)
 		}
 		srv.Close()
+	}
+}
+
+func TestRunInTheBackgroundReturnsOnceEnrolled(t *testing.T) {
+	env, dir, srv := remoteSetup(t, 201)
+	defer srv.Close()
+	env.LogPath = filepath.Join(dir, "reperio-audit.log")
+	env.Detach = func(log string) (<-chan int, error) {
+		if err := os.WriteFile(log, []byte("Audit started: 2026-12-21 14:00:00 (server time)\nEnrolled as web-1 (ACME).\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return make(chan int), nil // still running
+	}
+	var out, errb bytes.Buffer
+	if code := remote([]string{"--platform", srv.URL, "--code", goodCode}, &out, &errb, env); code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	if !strings.Contains(out.String(), "Enrolled as web-1") || !strings.Contains(out.String(), "tail -f "+env.LogPath) {
+		t.Fatalf("got %q", out.String())
+	}
+	if _, err := os.Stat(env.Self); err != nil {
+		t.Fatal("the parent must leave the binary to the audit running")
+	}
+}
+
+func TestRunInTheBackgroundReportsAnEarlyFailure(t *testing.T) {
+	env, dir, srv := remoteSetup(t, 201)
+	defer srv.Close()
+	env.LogPath = filepath.Join(dir, "reperio-audit.log")
+	env.Detach = func(log string) (<-chan int, error) {
+		_ = os.WriteFile(log, []byte("enrollment failed: code already used\n"), 0o600)
+		c := make(chan int, 1)
+		c <- 5
+		return c, nil
+	}
+	var out, errb bytes.Buffer
+	if code := remote([]string{"--platform", srv.URL, "--code", goodCode}, &out, &errb, env); code != 5 || !strings.Contains(out.String(), "code already used") {
+		t.Fatalf("exit %d: %q", code, out.String())
+	}
+}
+
+func TestRunWritesStartEndAndDuration(t *testing.T) {
+	env, dir, srv := remoteSetup(t, 201)
+	defer srv.Close()
+	env.LogPath, env.LockPath = filepath.Join(dir, "reperio-audit.log"), filepath.Join(dir, "lock")
+	at := time.Date(2026, 12, 21, 14, 0, 0, 0, time.Local)
+	env.Now = func() time.Time { at = at.Add(36 * time.Minute); return at }
+	var out, errb bytes.Buffer
+	if code := remote([]string{"--platform", srv.URL, "--code", goodCode}, &out, &errb, env); code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	for _, want := range []string{"Audit started: 2026-12-21 14:36:00", "Audit ended: 2026-12-21 15:12:00 (server time), took 36m0s", "Only this log is left"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("missing %q in %q", want, out.String())
+		}
+	}
+}
+
+func TestOneAuditAtATime(t *testing.T) {
+	env, dir, srv := remoteSetup(t, 201)
+	defer srv.Close()
+	env.LogPath, env.LockPath = filepath.Join(dir, "reperio-audit.log"), filepath.Join(dir, "lock")
+	release, ok := lockRun(env.LockPath)
+	if !ok {
+		t.Fatal("first lock refused")
+	}
+	defer release()
+	var out, errb bytes.Buffer
+	if code := remote([]string{"--platform", srv.URL, "--code", goodCode}, &out, &errb, env); code != 7 || !strings.Contains(errb.String(), "another Reperio audit") {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+}
+
+func TestASecondRunLeavesTheRunningAuditAlone(t *testing.T) {
+	env, dir, srv := remoteSetup(t, 201)
+	defer srv.Close()
+	env.LogPath, env.LockPath = filepath.Join(dir, "reperio-audit.log"), filepath.Join(dir, "lock")
+	if err := os.WriteFile(env.LogPath, []byte("first audit\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	release, _ := lockRun(env.LockPath)
+	defer release()
+	env.Detach = func(string) (<-chan int, error) { t.Fatal("must not start"); return nil, nil }
+	var out, errb bytes.Buffer
+	if code := remote([]string{"--platform", srv.URL, "--code", goodCode}, &out, &errb, env); code != 7 {
+		t.Fatalf("exit %d", code)
+	}
+	if b, _ := os.ReadFile(env.LogPath); string(b) != "first audit\n" {
+		t.Fatal("log of the running audit replaced")
+	}
+	if _, err := os.Stat(env.Self); err != nil {
+		t.Fatal("binary of the running audit removed")
 	}
 }

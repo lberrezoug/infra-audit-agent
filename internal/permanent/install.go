@@ -38,7 +38,7 @@ IOSchedulingClass=idle
 CPUSchedulingPolicy=batch
 CPUQuota=50%
 MemoryMax=1G
-TimeoutStartSec=3h
+TimeoutStartSec=25h
 NoNewPrivileges=yes
 `
 

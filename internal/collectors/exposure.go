@@ -77,6 +77,12 @@ func (Exposure) Collect(ctx context.Context, d collect.Deps) (map[string]any, er
 			}
 			s["status"], s["catch_all"], s["files"], s["info_pages"], s["headers"], s["probe_errors"] =
 				status, r.CatchAll, toAny(r.Files), toAny(r.InfoPages), r.Headers, r.Errors
+			if len(r.Failed) > 0 {
+				s["probe_failed"] = toAny(r.Failed)
+			}
+			if r.Maintenance != 0 {
+				s["maintenance"] = r.Maintenance
+			}
 		}
 		sites = append(sites, s)
 	}

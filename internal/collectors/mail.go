@@ -75,6 +75,9 @@ func (m Mail) Collect(ctx context.Context, d collect.Deps) (map[string]any, erro
 	default:
 		notes = append(notes, "spamassassin status could not be read") // left out: unknown
 	}
+	if av, spam, ok := mailScanners(d.FS); ok {
+		f["mail_antivirus"], f["mail_antispam"] = av, spam
+	}
 	if out, err := run(ctx, d, "postfix-tls"); err == nil {
 		p := keyValues(out)
 		f["tls_protocols"], f["smtp_auth_tls_only"] = p["smtpd_tls_protocols"], p["smtpd_tls_auth_only"] == "yes"
@@ -374,4 +377,51 @@ func normalizeDelayReason(s string) string {
 		}
 	}
 	return "other"
+}
+
+// mailScanners lists the mail filters running now, from the program names of
+// the processes: whatever installed them (SpamAssassin of Plesk, Plesk Email
+// Security, Warden, Dr.Web, Kaspersky), what runs is what filters the mail.
+// Only these fixed names are reported.
+func mailScanners(fsys fs.FS) (antivirus, antispam []any, ok bool) {
+	entries, err := fs.ReadDir(fsys, "proc")
+	if err != nil {
+		return nil, nil, false
+	}
+	seen := map[string]bool{}
+	for _, e := range entries {
+		if _, err := strconv.Atoi(e.Name()); err != nil {
+			continue
+		}
+		b, err := fs.ReadFile(fsys, "proc/"+e.Name()+"/comm")
+		if err != nil {
+			continue
+		}
+		name := strings.TrimSpace(string(b))
+		name = name[strings.LastIndex(name, "/")+1:] // a Perl daemon may show its path
+		for prefix, scanner := range mailScannerNames {
+			if strings.HasPrefix(name, prefix) {
+				seen[scanner] = true
+			}
+		}
+	}
+	antivirus, antispam = []any{}, []any{}
+	for _, s := range []string{"clamav", "drweb", "kaspersky"} {
+		if seen[s] {
+			antivirus = append(antivirus, s)
+		}
+	}
+	for _, s := range []string{"spamassassin", "rspamd", "amavis"} {
+		if seen[s] {
+			antispam = append(antispam, s)
+		}
+	}
+	return antivirus, antispam, true
+}
+
+// mailScannerNames maps the start of a program name (at most 15 characters
+// in /proc) to the filter it is.
+var mailScannerNames = map[string]string{
+	"clamd": "clamav", "drweb": "drweb", "kav4ms": "kaspersky",
+	"spamd": "spamassassin", "rspamd": "rspamd", "amavi": "amavis",
 }

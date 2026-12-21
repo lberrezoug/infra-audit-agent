@@ -18,7 +18,8 @@ runs on it before allowing it.
   HTTPS, to the platform given on the command line, and nowhere else. Both modes also connect to the
   websites hosted on the server itself (see [Network](#network)).
 - **Nothing is left behind.** With a one-shot code, `run` keeps its key in memory only, writes the
-  audit in a private temporary directory, then removes that directory and its own binary. With a
+  audit in a private temporary directory, then removes that directory and its own binary; only its
+  progress log, `/root/reperio-audit.log`, stays for the administrator to read and delete. With a
   permanent code, the agent stays (see [Permanent agent](#permanent-agent)) until
   `reperio-agent uninstall`, which removes every file it wrote.
 - **No personal data, no secret.** E-mail addresses, logins, mail subjects, passwords, keys and
@@ -50,10 +51,10 @@ cloud-init...), main services and local firewall tools. It then runs the **audit
 | Security | SSH settings and weak algorithms, firewall, Fail2ban, extra root accounts, recent SSH keys, suspicious scheduled tasks |
 | Hardening | accounts without password, sudo without password, kernel network and memory settings, SELinux or AppArmor, `/tmp` options, `/etc/ld.so.preload`, programs run or set-user-ID files in temporary folders, persistent logs, auditd (counts and flags only) |
 | Integrity (`--deep`) | altered system packages, web shells, PHP hidden in images or placed in upload, image and style folders of websites |
-| Plesk | version, license, automatic updates, two-factor authentication of administrators, ModSecurity, Advisor |
+| Plesk | version, license, automatic updates, two-factor authentication of administrators, restriction of the panel to some networks (policy and number of networks, never the addresses), ModSecurity, Advisor |
 | Websites | PHP versions and settings, certificates, HTTPS redirect, exposed files, security headers |
 | Applications | WordPress (through WP Toolkit), Laravel and Node.js: versions, debug mode, public package versions |
-| Mail | SPF, DKIM, DMARC, antispam, sending limits, open relay, queue, signs of a stolen mailbox (counters only) |
+| Mail | SPF, DKIM, DMARC, antispam and mail antivirus running (fixed program names: ClamAV, Dr.Web, Kaspersky, SpamAssassin, Rspamd, Amavis), sending limits, open relay, queue, signs of a stolen mailbox (counters only) |
 | Database | MariaDB version, memory settings, accounts without a password, slow query log |
 | Backups | schedules, date and result of the last backup, remote copy |
 
@@ -81,6 +82,12 @@ curl -fsSL https://<platform>/install | REPERIO_CODE=XXXX-XXXX-XXXX-XXXX sh
 The script of the platform downloads the published release from GitHub, checks it, then runs
 `REPERIO_CODE=<code> /root/reperio-agent run --platform https://<platform>`. The code is given in the
 environment, never in an address or an argument.
+
+`run` goes on in the background (a new session, out of the terminal): closing the SSH session, by
+mistake or after a network cut, stops nothing. The command shows the enrollment, then returns;
+`tail -f /root/reperio-audit.log` follows the progress (time of each step, sites read during the
+deep scan, start and end time, duration). One audit runs at a time. `--foreground` keeps it attached
+to the terminal. A deep audit reads every file of every website, however long it takes.
 
 1. The checksum check stops a modified binary before it runs. The platform takes the checksum from the
    release's `SHA256SUMS`, after checking its signature (see [docs/releases.md](docs/releases.md)).

@@ -16,11 +16,12 @@ import (
 	"agent/internal/runner"
 )
 
-// GlobalTimeout bounds a whole audit; DeepTimeout an audit with the deep
-// checks, whose scan of website files is long on a large server.
+// GlobalTimeout bounds a whole audit. An audit with the deep checks reads
+// every file of every website, however long it takes: DeepTimeout only
+// ends an agent stuck for a day, it never cuts a scan that progresses.
 const (
 	GlobalTimeout = 15 * time.Minute
-	DeepTimeout   = 45 * time.Minute
+	DeepTimeout   = 24 * time.Hour
 )
 
 // Timeout is the bound of an audit with or without the deep checks.
@@ -46,6 +47,9 @@ type Deps struct {
 	Procs *procmem.Background
 	// Progress is told when each collector starts and ends (nil: silent).
 	Progress func(step, total int, name string, done bool, status report.Status, took time.Duration)
+	// Detail prints a line of progress inside a long step (nil: silent).
+	// Fixed texts and counts only: never data read on the server.
+	Detail func(string)
 }
 
 // Collector gathers one family of facts.

@@ -15,16 +15,20 @@ import (
 
 func TestProgressSaysWhatIsReadAndHowItEnded(t *testing.T) {
 	var b bytes.Buffer
-	p := progress(&b)
-	p(1, 3, "mail", false, "", 0)
-	p(1, 3, "mail", true, report.StatusOK, 2*time.Second)
-	p(2, 3, "plesk", false, "", 0)
-	p(2, 3, "plesk", true, report.StatusNotApplicable, 0)
-	p(3, 3, "web", false, "", 0)
-	p(3, 3, "web", true, report.StatusUnknown, 0)
-	want := "[ 1/3] Reading mail settings and mail logs (counters only) ... done (2s)\n" +
-		"[ 2/3] Reading Plesk panel and license ... not present on this server\n" +
-		"[ 3/3] Reading websites, PHP and certificates ... partly unreadable (reported as unknown)\n"
+	l := progress(&b)
+	l.now = func() time.Time { return time.Date(2026, 12, 21, 14, 3, 5, 0, time.Local) }
+	l.Step(1, 3, "mail", false, "", 0)
+	l.Step(1, 3, "mail", true, report.StatusOK, 2*time.Second)
+	l.Step(2, 3, "plesk", false, "", 0)
+	l.Step(2, 3, "plesk", true, report.StatusNotApplicable, 0)
+	l.Step(3, 3, "integrity", false, "", 0)
+	l.Detail("websites: 1/2 read")
+	l.Step(3, 3, "integrity", true, report.StatusOK, time.Hour+90*time.Second)
+	want := "14:03:05 [ 1/3] Reading mail settings and mail logs (counters only) ... done (2s)\n" +
+		"14:03:05 [ 2/3] Reading Plesk panel and license ... not present on this server\n" +
+		"14:03:05 [ 3/3] Reading integrity of system files and websites ... \n" +
+		"14:03:05         websites: 1/2 read\n" +
+		"14:03:05 [ 3/3] End of integrity of system files and websites: done (1h1m30s)\n"
 	if b.String() != want {
 		t.Fatalf("got:\n%s", b.String())
 	}
