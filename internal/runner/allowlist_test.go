@@ -34,7 +34,7 @@ func TestAllowlistHasNoForbiddenCommand(t *testing.T) {
 		for i, a := range s.Args {
 			// The one exception: dnf told to keep its lists in the private folder of
 			// the agent (checked by dnfTempDir), never a setting of the server.
-			if s.Path == "/usr/bin/dnf" && dnfFolderOpt.MatchString(a) && s.ExtraPattern == dnfTempDir {
+			if s.Path == "/usr/bin/dnf" && (dnfFolderOpt.MatchString(a) || a == "--setopt=skip_if_unavailable=True") && s.ExtraPattern == dnfTempDir {
 				continue
 			}
 			if forbiddenArg.MatchString(a) {

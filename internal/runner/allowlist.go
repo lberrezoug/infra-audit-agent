@@ -55,8 +55,8 @@ func Allowlist() []Spec {
 		{ID: "dnf-check-update", Path: "/usr/bin/dnf", Args: []string{"-C", "-q", "check-update"}, Timeout: 120 * time.Second},
 		// The same with fresh lists downloaded into a private folder of the agent
 		// (deleted after): the cache of the server is not refreshed by the audit.
-		{ID: "dnf-check-update-fresh", Path: "/usr/bin/dnf", Args: []string{"-q", "--noplugins", "--setopt=system_cachedir={}", "--setopt=cachedir={}", "--setopt=logdir={}", "--setopt=persistdir={}", "check-update"}, ExtraPattern: dnfTempDir, Timeout: 600 * time.Second},
-		{ID: "dnf-security-fresh", Path: "/usr/bin/dnf", Args: []string{"-q", "--noplugins", "--setopt=system_cachedir={}", "--setopt=cachedir={}", "--setopt=logdir={}", "--setopt=persistdir={}", "updateinfo", "list", "--security"}, ExtraPattern: dnfTempDir, Timeout: 300 * time.Second},
+		{ID: "dnf-check-update-fresh", Path: "/usr/bin/dnf", Args: []string{"-q", "--noplugins", "--setopt=system_cachedir={}", "--setopt=cachedir={}", "--setopt=logdir={}", "--setopt=persistdir={}", "--setopt=skip_if_unavailable=True", "check-update"}, ExtraPattern: dnfTempDir, Timeout: 600 * time.Second},
+		{ID: "dnf-security-fresh", Path: "/usr/bin/dnf", Args: []string{"-q", "--noplugins", "--setopt=system_cachedir={}", "--setopt=cachedir={}", "--setopt=logdir={}", "--setopt=persistdir={}", "--setopt=skip_if_unavailable=True", "updateinfo", "list", "--security"}, ExtraPattern: dnfTempDir, Timeout: 300 * time.Second},
 		{ID: "needs-restarting", Path: "/usr/bin/needs-restarting", Args: []string{"-r"}},
 		{ID: "unit-active", Path: "/usr/bin/systemctl", Args: []string{"is-active", "{}"}, ExtraPattern: tokenPattern},
 		{ID: "rpm-verify", Path: "/usr/bin/rpm", Args: []string{"-Va"}, Timeout: 600 * time.Second},

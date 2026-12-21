@@ -5,6 +5,7 @@ import (
 	"agent/internal/runner"
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"regexp"
@@ -243,7 +244,11 @@ func rhelUpdates(ctx context.Context, d collect.Deps, f map[string]any) {
 			f["updates_total"] = 0
 		case 100:
 			f["updates_total"] = countDnfUpdates(res.Stdout)
+		default:
+			f["updates_error"] = fmt.Sprintf("dnf check-update exit %d", res.ExitCode)
 		}
+	} else if err != nil {
+		f["updates_error"] = "dnf check-update: " + err.Error()
 	}
 	if out, err := run(ctx, d, security, extra...); err == nil {
 		f["updates_security"] = countDnfSecurity(out)
