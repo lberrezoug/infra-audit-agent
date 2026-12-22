@@ -19,7 +19,9 @@ c iptables-rules iptables -S
 c listening ss -tulnH
 c ssh-journal_ssh journalctl --since -24h --no-pager -q -o short-iso -u ssh
 c imunify-version imunify-antivirus version
-c imunify-malicious imunify-antivirus malware malicious list --json
+c imunify-malicious imunify-antivirus malware malicious list --json --limit 500
+c imunify-scans imunify-antivirus malware on-demand list --json --limit 500
+# imunify-config is written by hand: the real answer holds the contacts of the administrator.
 c plesk-version $P version
 c license $P bin keyinfo --list
 c extensions $P bin extension --list

@@ -410,9 +410,9 @@ func activeMalware(b []byte) (int, bool) {
 // is installed; a scanner that is installed but cannot be read leaves
 // "malicious_files_count" out (unknown).
 func antivirus(ctx context.Context, d collect.Deps, f map[string]any) {
-	for _, av := range []struct{ name, version, list string }{
-		{"imunify-av", "imunify-version", "imunify-malicious"},
-		{"imunify360", "imunify360-version", "imunify360-malicious"},
+	for _, av := range []struct{ name, version, list, scans, config string }{
+		{"imunify-av", "imunify-version", "imunify-malicious", "imunify-scans", "imunify-config"},
+		{"imunify360", "imunify360-version", "imunify360-malicious", "imunify360-scans", "imunify360-config"},
 	} {
 		out, err := run(ctx, d, av.version)
 		if errors.Is(err, runner.ErrNotFound) {
@@ -425,11 +425,18 @@ func antivirus(ctx context.Context, d collect.Deps, f map[string]any) {
 		if out, err := run(ctx, d, av.list); err == nil {
 			if n, ok := activeMalware(out); ok {
 				f["malicious_files_count"] = n
+				if n > 0 {
+					f["malicious_files"], f["malicious_logs_count"] = malwareDetails(out)
+				}
+			}
+			if v := imunifyAnswerVersion(out); v != "" && f["imunify_version"] == nil {
+				f["imunify_version"] = v
 			}
 			if p := imunifyProduct(out); p != "" {
 				f["antivirus"] = p
 			}
 		}
+		f["antivirus_scan"] = antivirusScan(ctx, d, av.scans, av.config, time.Now())
 		return
 	}
 	f["antivirus"] = "none"

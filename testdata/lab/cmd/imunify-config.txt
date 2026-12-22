@@ -1,0 +1,1 @@
+{"items": {"MALWARE_SCANNING": {"default_action": "cleanup"}, "MALWARE_SCAN_SCHEDULE": {"interval": "month", "hour": 3, "day_of_week": 0, "day_of_month": 8}, "ADMIN_CONTACTS": {"emails": []}}, "warnings": [], "version": "8.13.0"}
