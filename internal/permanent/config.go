@@ -24,16 +24,18 @@ func (p Paths) join(parts ...string) string {
 	return filepath.Join(append([]string{p.Root}, parts...)...)
 }
 
-func (p Paths) ConfDir() string  { return p.join("etc", "reperio") }
-func (p Paths) Config() string   { return p.join("etc", "reperio", "agent.json") }
-func (p Paths) Key() string      { return p.join("etc", "reperio", "agent.key") }
-func (p Paths) StateDir() string { return p.join("var", "lib", "reperio") }
-func (p Paths) State() string    { return p.join("var", "lib", "reperio", "state.json") }
-func (p Paths) Outbox() Outbox   { return Outbox{Dir: p.join("var", "lib", "reperio", "outbox")} }
-func (p Paths) LockFile() string { return p.join("var", "lib", "reperio", "lock") }
-func (p Paths) LibDir() string   { return p.join("usr", "local", "lib", "reperio") }
-func (p Paths) Binary() string   { return p.join("usr", "local", "lib", "reperio", "reperio-agent") }
-func (p Paths) Link() string     { return p.join("usr", "local", "sbin", "reperio-agent") }
+func (p Paths) ConfDir() string  { return p.join("etc", "infra-audit") }
+func (p Paths) Config() string   { return p.join("etc", "infra-audit", "agent.json") }
+func (p Paths) Key() string      { return p.join("etc", "infra-audit", "agent.key") }
+func (p Paths) StateDir() string { return p.join("var", "lib", "infra-audit") }
+func (p Paths) State() string    { return p.join("var", "lib", "infra-audit", "state.json") }
+func (p Paths) Outbox() Outbox   { return Outbox{Dir: p.join("var", "lib", "infra-audit", "outbox")} }
+func (p Paths) LockFile() string { return p.join("var", "lib", "infra-audit", "lock") }
+func (p Paths) LibDir() string   { return p.join("usr", "local", "lib", "infra-audit") }
+func (p Paths) Binary() string {
+	return p.join("usr", "local", "lib", "infra-audit", "infra-audit-agent")
+}
+func (p Paths) Link() string { return p.join("usr", "local", "sbin", "infra-audit-agent") }
 func (p Paths) Unit(name string) string {
 	return p.join("etc", "systemd", "system", name)
 }

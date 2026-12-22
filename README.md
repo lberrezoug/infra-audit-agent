@@ -1,10 +1,10 @@
-# Reperio audit agent
+# BERREZOUG Infrastructure Audit Agent
 
 **A read-only audit agent for Linux servers and Plesk.** It runs once, looks at the server, and
 produces a single JSON document of facts. It changes nothing on the server and installs nothing.
 
-The agent is the part of Reperio that runs on the
-audited server. The JSON document goes to the Reperio platform, which scores it and writes the audit
+The agent is the part of BERREZOUG Infrastructure Audit that runs on the
+audited server. The JSON document goes to the BERREZOUG Infrastructure Audit platform, which scores it and writes the audit
 report: either sent by the agent itself (`run`), or written to a file and imported by hand (`audit`). The code is public so that anyone responsible for a server can read exactly what
 runs on it before allowing it.
 
@@ -19,9 +19,9 @@ runs on it before allowing it.
   websites hosted on the server itself (see [Network](#network)).
 - **Nothing is left behind.** With a one-shot code, `run` keeps its key in memory only, writes the
   audit in a private temporary directory, then removes that directory and its own binary; only its
-  progress log, `/root/reperio-audit.log`, stays for the administrator to read and delete. With a
+  progress log, `/root/infra-audit.log`, stays for the administrator to read and delete. With a
   permanent code, the agent stays (see [Permanent agent](#permanent-agent)) until
-  `reperio-agent uninstall`, which removes every file it wrote.
+  `infra-audit-agent uninstall`, which removes every file it wrote.
 - **No personal data, no secret.** E-mail addresses, logins, mail subjects, passwords, keys and
   tokens are never written. Before the file is written, a privacy filter checks every value; if
   anything looks like personal data or a secret, the agent refuses to write the file and prints only
@@ -71,21 +71,21 @@ On a server without Plesk, only the `system` module runs.
 
 ## Usage
 
-### Sent to a Reperio platform
+### Sent to a BERREZOUG Infrastructure Audit platform
 
 The platform shows a one-line command, with a one-time install code (valid 24 hours):
 
 ```bash
-curl -fsSL https://<platform>/install | REPERIO_CODE=XXXX-XXXX-XXXX-XXXX sh
+curl -fsSL https://<platform>/install | AUDIT_CODE=XXXX-XXXX-XXXX-XXXX sh
 ```
 
 The script of the platform downloads the published release from GitHub, checks it, then runs
-`REPERIO_CODE=<code> /root/reperio-agent run --platform https://<platform>`. The code is given in the
+`AUDIT_CODE=<code> /root/infra-audit-agent run --platform https://<platform>`. The code is given in the
 environment, never in an address or an argument.
 
 `run` goes on in the background (a new session, out of the terminal): closing the SSH session, by
 mistake or after a network cut, stops nothing. The command shows the enrollment, then returns;
-`tail -f /root/reperio-audit.log` follows the progress (time of each step, sites read during the
+`tail -f /root/infra-audit.log` follows the progress (time of each step, sites read during the
 deep scan, start and end time, duration). One audit runs at a time. `--foreground` keeps it attached
 to the terminal. A deep audit reads every file of every website, however long it takes.
 
@@ -95,7 +95,7 @@ to the terminal. A deep audit reads every file of every website, however long it
 3. It runs the audit, then sends the document gzip-compressed and signed with that key (HTTP message
    signatures, RFC 9421, over the method, the URL and the `Content-Digest` of the body).
 4. It removes its temporary directory and its binary. If the platform cannot be reached, the audit is
-   kept in `/root/reperio-audit.json` (mode 0600) for an import by hand.
+   kept in `/root/infra-audit.json` (mode 0600) for an import by hand.
 
 The server needs outbound HTTPS to github.com and to the platform; no port is opened.
 
@@ -106,13 +106,13 @@ installs the agent instead of removing it (root and systemd are needed):
 
 | Path | Content |
 |---|---|
-| `/usr/local/lib/reperio/reperio-agent` | the binary (link: `/usr/local/sbin/reperio-agent`) |
-| `/etc/reperio/agent.key` (0600) | the private key of the server, made on the server, never sent |
-| `/etc/reperio/agent.json` (0600) | address of the platform, key identifier, rhythm |
-| `/var/lib/reperio/` (0700) | state, lock and `outbox/`, the audits waiting to be sent |
-| `/etc/systemd/system/reperio-agent.{service,timer}` | the timer |
+| `/usr/local/lib/infra-audit/infra-audit-agent` | the binary (link: `/usr/local/sbin/infra-audit-agent`) |
+| `/etc/infra-audit/agent.key` (0600) | the private key of the server, made on the server, never sent |
+| `/etc/infra-audit/agent.json` (0600) | address of the platform, key identifier, rhythm |
+| `/var/lib/infra-audit/` (0700) | state, lock and `outbox/`, the audits waiting to be sent |
+| `/etc/systemd/system/infra-audit-agent.{service,timer}` | the timer |
 
-The timer starts `reperio-agent tick` every 5 minutes, at low priority with a ceiling on memory,
+The timer starts `infra-audit-agent tick` every 5 minutes, at low priority with a ceiling on memory,
 processor and duration. Each pass:
 
 1. sends a heartbeat when due (every 5, 15, 30 or 60 minutes): the agent version, the number of
@@ -135,7 +135,7 @@ If the platform answers that the key is revoked (with a valid signature check on
 removes itself. A plain refusal (clock, network, server error) changes nothing.
 
 ```bash
-reperio-agent uninstall
+infra-audit-agent uninstall
 ```
 
 stops the timer and removes the binary, the key, the settings, the outbox and the units. It works
@@ -157,7 +157,7 @@ cp agent-linux-amd64 /root/audit/agent
 | `--deep` | Adds the slower integrity checks (`dpkg -V`, scan of website files). |
 | `--only a,b` | Runs only these collectors: `system`, `security`, `hardening`, `integrity`, `plesk`, `web`, `mail`, `database`, `backups`, `apps`, `exposure`, `wordpress`. |
 
-`agent version` prints the version. `agent run` takes `--platform`, the code in `REPERIO_CODE` (or `--code`, visible to
+`agent version` prints the version. `agent run` takes `--platform`, the code in `AUDIT_CODE` (or `--code`, visible to
 other local users in `ps`) and, for tests, `--keep` (the binary is not removed). The binary is removed
 even when the enrollment fails: download it again with a new code.
 
@@ -169,7 +169,7 @@ even when the enrollment fails: download it again with a new code.
 | 3 | Refused: personal data or a secret was found (paths printed, never values) |
 | 4 | Stopped: the audit exceeded its time limit (no file is left) |
 | 5 | `run`: enrollment refused or the platform could not be reached (nothing was audited) |
-| 6 | `run`: the audit could not be sent (kept in `/root/reperio-audit.json`) |
+| 6 | `run`: the audit could not be sent (kept in `/root/infra-audit.json`) |
 
 `agent tick` is the pass started by the timer of a permanent agent, `agent uninstall` removes it.
 

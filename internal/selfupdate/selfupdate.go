@@ -26,9 +26,9 @@ import (
 
 // Addresses of the published releases and of their signatures.
 const (
-	ReleaseURL   = "https://github.com/lberrezoug/reperio-agent/releases/download"
-	SignatureURL = "https://raw.githubusercontent.com/lberrezoug/reperio-agent/main/signatures"
-	Asset        = "reperio-agent-linux-amd64"
+	ReleaseURL   = "https://github.com/lberrezoug/infra-audit-agent/releases/download"
+	SignatureURL = "https://raw.githubusercontent.com/lberrezoug/infra-audit-agent/main/signatures"
+	Asset        = "infra-audit-agent-linux-amd64"
 	maxBinary    = 64 << 20
 )
 
@@ -124,7 +124,7 @@ func Verify(version string, sums, sig []byte, key ed25519.PublicKey) (string, er
 		return "", errors.New("signature not readable")
 	}
 	// The version is signed too: an old SHA256SUMS cannot pass for a new version.
-	msg := append([]byte("reperio-agent v"+version+"\n"), sums...)
+	msg := append([]byte("infra-audit-agent v"+version+"\n"), sums...)
 	if !ed25519.Verify(key, msg, raw) {
 		return "", errors.New("bad signature of SHA256SUMS")
 	}

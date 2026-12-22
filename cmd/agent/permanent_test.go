@@ -107,7 +107,7 @@ func installed(t *testing.T) (permEnv, *fakePlatform, *fakeSystem, *time.Time, *
 	now := time.Date(2026, 12, 10, 15, 0, 0, 0, time.Local)
 	perm, sys, audits := testPerm(t, f, &now)
 	dir := t.TempDir()
-	self := filepath.Join(dir, "reperio-agent")
+	self := filepath.Join(dir, "infra-audit-agent")
 	if err := os.WriteFile(self, []byte("bin"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +138,7 @@ func TestRunInstallsThePermanentAgent(t *testing.T) {
 	if items, _ := p.Outbox().List(); len(items) != 0 {
 		t.Fatal("sent audit left in the outbox")
 	}
-	if strings.Join(sys.calls, ";") != "daemon-reload;enable reperio-agent.timer;start reperio-agent.timer" {
+	if strings.Join(sys.calls, ";") != "daemon-reload;enable infra-audit-agent.timer;start infra-audit-agent.timer" {
 		t.Fatalf("systemctl: %v", sys.calls)
 	}
 	cfg, _, err := p.LoadConfig()
@@ -241,7 +241,7 @@ func TestTickRemovesTheAgentWhenRevoked(t *testing.T) {
 		}
 	}
 	for _, c := range sys.calls {
-		if c == "stop reperio-agent.service" {
+		if c == "stop infra-audit-agent.service" {
 			t.Fatal("the service stopped itself")
 		}
 	}
@@ -265,7 +265,7 @@ func TestUninstallByHand(t *testing.T) {
 	if code := uninstall(&out, &errb, perm); code != 0 || perm.Paths.Installed() || f.goodbyes != 1 {
 		t.Fatalf("exit %d installed %v goodbyes %d", code, perm.Paths.Installed(), f.goodbyes)
 	}
-	if !strings.Contains(strings.Join(sys.calls, ";"), "stop reperio-agent.service") {
+	if !strings.Contains(strings.Join(sys.calls, ";"), "stop infra-audit-agent.service") {
 		t.Fatalf("calls %v", sys.calls)
 	}
 	// Offline: still removed.

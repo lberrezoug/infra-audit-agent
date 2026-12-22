@@ -8,7 +8,7 @@ import (
 )
 
 // detachedEnv marks the child started in the background.
-const detachedEnv = "REPERIO_DETACHED"
+const detachedEnv = "INFRA_AUDIT_DETACHED"
 
 // detachSelf starts this binary again with the same arguments in a new
 // session (no terminal: a closed SSH session sends it no hang-up), its

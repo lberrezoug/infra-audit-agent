@@ -228,7 +228,7 @@ func rhelUpdates(ctx context.Context, d collect.Deps, f map[string]any) {
 	check, security, extra := "dnf-check-update", "dnf-security", []string{}
 	if !fresh {
 		// An old cache: fresh lists in a private folder of the agent, removed after.
-		dir, err := os.MkdirTemp("/tmp", "reperio-dnf-")
+		dir, err := os.MkdirTemp("/tmp", "infra-audit-dnf-")
 		if err != nil || d.FS == nil {
 			rhelAutoAndReboot(ctx, d, f)
 			return

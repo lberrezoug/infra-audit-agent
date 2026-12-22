@@ -88,7 +88,7 @@ func (l *stepLog) Detail(msg string) {
 // audit modules run. Every name printed is a fixed name chosen by the agent,
 // except the system name, kept short and printable by the inventory.
 func announce(w io.Writer, inv inventory.Inventory, mods []collect.Module, version string) {
-	fmt.Fprintf(w, "Reperio audit agent %s - read only: nothing is changed on this server.\n", version)
+	fmt.Fprintf(w, "BERREZOUG Infrastructure Audit Agent %s - read only: nothing is changed on this server.\n", version)
 	name := inv.OS.Name
 	if name == "" {
 		name = "unknown system"
@@ -142,7 +142,7 @@ func displayName(n string) string {
 // announceEnv is the announcement without an inventory (tests, --only of
 // collectors given directly).
 func announceEnv(w io.Writer, fsys fs.FS, env collect.Env, version string) {
-	fmt.Fprintf(w, "Reperio audit agent %s - read only: nothing is changed on this server.\n", version)
+	fmt.Fprintf(w, "BERREZOUG Infrastructure Audit Agent %s - read only: nothing is changed on this server.\n", version)
 	found := []string{osName(fsys)}
 	for _, x := range []struct {
 		ok   bool

@@ -52,12 +52,12 @@ func remote(args []string, stdout, stderr io.Writer, env remoteEnv) int {
 	fl := flag.NewFlagSet("run", flag.ContinueOnError)
 	fl.SetOutput(stderr)
 	platform := fl.String("platform", "", "https:// address of the platform")
-	code := fl.String("code", "", "one-time install code (default: $REPERIO_CODE)")
+	code := fl.String("code", "", "one-time install code (default: $AUDIT_CODE)")
 	keep := fl.Bool("keep", false, "do not remove the agent binary at the end")
 	_ = fl.Bool("foreground", false, "stay attached to the terminal (default: the audit goes on in the background)")
 	err := fl.Parse(args)
 	if err == nil && *code == "" {
-		*code = env.Getenv("REPERIO_CODE")
+		*code = env.Getenv("AUDIT_CODE")
 	}
 	if err != nil || *platform == "" || *code == "" {
 		fmt.Fprint(stderr, usage)
@@ -82,7 +82,7 @@ func remote(args []string, stdout, stderr io.Writer, env remoteEnv) int {
 		// both belong to the audit running.
 		release, ok := lockRun(env.LockPath)
 		if !ok {
-			fmt.Fprintln(stderr, "another Reperio audit is running on this server: wait for its end (see "+env.LogPath+")")
+			fmt.Fprintln(stderr, "another audit is running on this server: wait for its end (see "+env.LogPath+")")
 			return 7
 		}
 		if !foreground {
@@ -128,7 +128,7 @@ func remote(args []string, stdout, stderr io.Writer, env remoteEnv) int {
 		return installPermanent(stdout, stderr, env, *platform, enr, priv)
 	}
 
-	dir, err := os.MkdirTemp(env.TempDir, "reperio-")
+	dir, err := os.MkdirTemp(env.TempDir, "infra-audit-")
 	if err != nil {
 		fmt.Fprintf(stderr, "cannot create a temporary directory: %v\n", err)
 		return 1
@@ -261,7 +261,7 @@ func installPermanent(stdout, stderr io.Writer, env remoteEnv, platform string, 
 		fmt.Fprintf(stderr, "the timer did not start (%v): run systemctl start %s\n", err, permanent.TimerName)
 	}
 	next := schedule.NextFull(now, st.LastFull, st.Frac)
-	fmt.Fprintf(stdout, "The agent stays installed. Next audit: %s (server time).\nTo remove it: reperio-agent uninstall\n", next.Format("2006-01-02 15:04"))
+	fmt.Fprintf(stdout, "The agent stays installed. Next audit: %s (server time).\nTo remove it: infra-audit-agent uninstall\n", next.Format("2006-01-02 15:04"))
 	return 0
 }
 

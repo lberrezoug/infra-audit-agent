@@ -1,4 +1,4 @@
-// Package upload sends an audit to the Reperio platform: enrollment with a
+// Package upload sends an audit to the BERREZOUG Infrastructure Audit platform: enrollment with a
 // one-time code, then one upload signed with a key made on this server.
 //
 // The upload is signed as HTTP message signatures (RFC 9421) over the method,

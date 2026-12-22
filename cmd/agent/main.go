@@ -22,7 +22,7 @@ import (
 const usage = `usage:
   agent version
   agent audit --out FILE [--only a,b] [--deep]
-  REPERIO_CODE=CODE agent run --platform https://HOST [--keep] [--foreground]
+  AUDIT_CODE=CODE agent run --platform https://HOST [--keep] [--foreground]
   agent tick        (permanent agent, started by its systemd timer)
   agent uninstall   (removes the permanent agent, even offline)
 `
@@ -69,9 +69,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		audit := func(a []string, o, e io.Writer) int {
 			return audit(a, o, e, auditEnv{Run: runner.New(runner.Allowlist()), FS: safefs.NewRoot("/"), Modules: collectors.Modules(), Probe: probe.NewLocal()})
 		}
-		env := remoteEnv{Audit: audit, Self: self, Fallback: "/root/reperio-audit.json", TempDir: "/root", Client: upload.New, Getenv: os.Getenv,
+		env := remoteEnv{Audit: audit, Self: self, Fallback: "/root/infra-audit.json", TempDir: "/root", Client: upload.New, Getenv: os.Getenv,
 			Perm: hostPerm(), IsRoot: func() bool { return os.Geteuid() == 0 },
-			LogPath: "/root/reperio-audit.log", LockPath: "/root/.reperio-audit.lock"}
+			LogPath: "/root/infra-audit.log", LockPath: "/root/.infra-audit.lock"}
 		// In the background by default: a closed SSH session stops nothing.
 		if os.Getenv(detachedEnv) == "" && !hasFlag(args[1:], "foreground") {
 			env.Detach = detachSelf(self, args)
