@@ -91,9 +91,10 @@ var (
 	decodeEval = regexp.MustCompile(`(?i)\b(eval|assert)\s*\(\s*@?\s*(base64_decode|gzinflate|gzuncompress|gzdecode|str_rot13|strrev|hex2bin|convert_uudecode)\s*\(`)
 	inputExec  = regexp.MustCompile(`(?i)\b(eval|assert|system|exec|passthru|shell_exec|popen|proc_open|create_function)\s*\(\s*@?\s*(stripslashes\s*\(\s*)?\$_(GET|POST|REQUEST|COOKIE|SERVER)\b`)
 	// A long encoded literal and a decoding call on the same line.
-	blobLine = regexp.MustCompile(`(?im)^.*\b(eval|base64_decode|gzinflate|gzuncompress|str_rot13)\s*\(.*[A-Za-z0-9+/]{1000}.*$|^.*[A-Za-z0-9+/]{1000}.*\b(eval|base64_decode|gzinflate|gzuncompress|str_rot13)\s*\(.*$`)
-	longBlob = regexp.MustCompile(`[A-Za-z0-9+/]{1000}`)
-	phpOpen  = regexp.MustCompile(`<\?(php|=)`)
+	blobLine  = regexp.MustCompile(`(?im)^.*\b(eval|base64_decode|gzinflate|gzuncompress|str_rot13)\s*\(.*[A-Za-z0-9+/]{1000}.*$|^.*[A-Za-z0-9+/]{1000}.*\b(eval|base64_decode|gzinflate|gzuncompress|str_rot13)\s*\(.*$`)
+	longBlob  = regexp.MustCompile(`[A-Za-z0-9+/]{1000}`)
+	includeRe = regexp.MustCompile(`(?i)^\s*(?:include|require)(?:_once)?\b`)
+	phpOpen   = regexp.MustCompile(`(?i)<\?php\s`)
 
 	// A file that only holds comments ("Silence is golden"), put by many
 	// plugins in every folder to stop directory listings.
@@ -145,6 +146,33 @@ func IsPHP(name string) bool { return phpExt.MatchString(name) }
 func Suspicious(b []byte) bool {
 	return decodeEval.Match(b) || inputExec.Match(b) || (longBlob.Match(b) && blobLine.Match(b))
 }
+
+// PHPInImage reports whether an image holds PHP code. The short tag "<?=" alone
+// proves nothing: these three bytes come up by chance in one large image out of
+// 64. It counts only when text that can be code follows it.
+func PHPInImage(b []byte) bool {
+	if phpOpen.Match(b) {
+		return true
+	}
+	for {
+		i := bytes.Index(b, []byte("<?="))
+		if i < 0 {
+			return false
+		}
+		b = b[i+3:]
+		n := 0
+		for n < len(b) && n < 200 && (b[n] >= 0x20 && b[n] < 0x7f || b[n] == '\n' || b[n] == '\r' || b[n] == '\t') {
+			n++
+		}
+		if n >= shortTagText && (bytes.ContainsAny(b[:n], "$`(") || includeRe.Match(b[:n])) {
+			return true
+		}
+	}
+}
+
+// shortTagText is the readable text needed after "<?=": the shortest useful
+// shell, a request parameter run between backquotes, is that long.
+const shortTagText = 12
 
 // Sites scans every vhost directory under /var/www/vhosts.
 func Sites(ctx context.Context, fsys fs.FS, now time.Time, l Limits) Result {
@@ -207,7 +235,7 @@ func Sites(ctx context.Context, fsys fs.FS, now time.Time, l Limits) Result {
 					var suspicious, image, static bool
 					if err == nil {
 						suspicious = j.isPHP && Suspicious(b)
-						image = j.isImg && phpOpen.Match(b)
+						image = j.isImg && PHPInImage(b)
 						static = j.isPHP && InStaticDir(j.p) && !harmless(b)
 					}
 					mu.Lock()

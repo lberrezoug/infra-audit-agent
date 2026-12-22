@@ -1,9 +1,12 @@
 package scan
 
 import (
+	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"io/fs"
+	"math/rand/v2"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -284,5 +287,44 @@ func TestAStoppedSiteKeepsWhatItFound(t *testing.T) {
 	r := Sites(context.Background(), m, now, l)
 	if r.Status != StatusTooLarge || site(r, "a.test").Suspicious != 1 || r.NotScanned != 2 || len(r.NotScannedSites) != 2 || r.NotScannedSites[1] != "b.test" {
 		t.Fatalf("%+v", r)
+	}
+}
+
+func TestPHPInImage(t *testing.T) {
+	for name, c := range map[string]struct {
+		data string
+		want bool
+	}{
+		"full tag":             {"GIF89a\x00\xff<?php system($_GET['c']);", true},
+		"upper case":           {"\xff\xd8<?PHP eval($x);", true},
+		"shortest shell":       {"\xff\xd8\x00<?=`$_GET[0]`?>", true},
+		"short tag, function":  {"PNG<?= system('id') ?>", true},
+		"short tag, include":   {"\xff<?=include\"x.png\"?>", true},
+		"by chance":            {"\xff\xd8<?=\x8f\x01\xe3 data", false},
+		"chance, then a shell": {"<?=\x00\x01<?=`$_GET[0]`?>", true},
+		"chance, some text":    {"<?=abcdefghijklmnop\x00", false},
+		"XMP metadata":         {"<?xpacket begin='' id='W5M0MpCehiHzreSzNTczkc9d'?>", false},
+	} {
+		if got := PHPInImage([]byte(c.data)); got != c.want {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+	// What a site full of photos looks like: nothing must be reported.
+	r := rand.New(rand.NewPCG(1, 2))
+	photo := make([]byte, 256<<10)
+	old := 0
+	for range 1000 {
+		for i := 0; i+8 <= len(photo); i += 8 {
+			binary.LittleEndian.PutUint64(photo[i:], r.Uint64())
+		}
+		if bytes.Contains(photo, []byte("<?=")) {
+			old++
+		}
+		if PHPInImage(photo) {
+			t.Fatal("random data taken for PHP")
+		}
+	}
+	if old == 0 {
+		t.Error("the sample must hold the short tag by chance")
 	}
 }

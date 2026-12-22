@@ -57,7 +57,8 @@ func (l *Local) Slower(f int) Prober {
 }
 
 // NewLocal returns a prober for the HTTPS port.
-func NewLocal() *Local { return &Local{Port: "443", Timeout: 5 * time.Second} }
+// Ten seconds: busy sites were seen to take four for a page.
+func NewLocal() *Local { return &Local{Port: "443", Timeout: 10 * time.Second} }
 
 func (l *Local) target(addr, host string) (string, error) {
 	ip, err := netip.ParseAddr(addr)
