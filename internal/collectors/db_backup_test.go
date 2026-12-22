@@ -128,11 +128,14 @@ func TestRemoteBackups(t *testing.T) {
 		{"unreadable date", "backup_ftp_settinglast_backup_time\tyesterday\n", nil},
 	} {
 		d := labDeps(t)
-		d.Run = failRunner(d.Run, nil, map[string]runner.Result{"backup-last": {Stdout: []byte(tt.out)}, "backup-other-levels": {Stdout: []byte("2\n")}})
+		d.Run = failRunner(d.Run, nil, map[string]runner.Result{"backup-last": {Stdout: []byte(tt.out)}, "backup-other-levels": {Stdout: []byte("2\n")}, "backup-other-last": {Stdout: []byte("2026-12-10\n")}})
 		f, _ := Backups{Now: now}.Collect(context.Background(), d)
 		got, _ := f["remote_backup"].(map[string]any)
 		if len(got) != len(tt.want) || got["found"] != tt.want["found"] || got["age_h"] != tt.want["age_h"] {
 			t.Errorf("%s: remote_backup = %v, want %v", tt.name, f["remote_backup"], tt.want)
+		}
+		if f["other_level_last_run"] != "2026-12-10" {
+			t.Errorf("%s: other_level_last_run = %v", tt.name, f["other_level_last_run"])
 		}
 		if f["other_level_schedules"] != 2 {
 			t.Errorf("%s: other_level_schedules = %v", tt.name, f["other_level_schedules"])

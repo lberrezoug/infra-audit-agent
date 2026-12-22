@@ -63,7 +63,7 @@ func Allowlist() []Spec {
 		{ID: "needs-restarting", Path: "/usr/bin/needs-restarting", Args: []string{"-r"}},
 		{ID: "unit-active", Path: "/usr/bin/systemctl", Args: []string{"is-active", "{}"}, ExtraPattern: tokenPattern},
 		{ID: "rpm-verify", Path: "/usr/bin/rpm", Args: []string{"-Va"}, Timeout: 600 * time.Second},
-		{ID: "dpkg-verify", Path: "/usr/bin/dpkg", Args: []string{"-V"}, Timeout: 180 * time.Second},
+		{ID: "dpkg-verify", Path: "/usr/bin/dpkg", Args: []string{"-V"}, Timeout: 600 * time.Second},
 		{ID: "imunify-version", Path: "/usr/bin/imunify-antivirus", Args: []string{"version"}, Timeout: 60 * time.Second},
 		{ID: "imunify-malicious", Path: "/usr/bin/imunify-antivirus", Args: []string{"malware", "malicious", "list", "--json", "--limit", "500"}, Timeout: 60 * time.Second},
 		{ID: "imunify-scans", Path: "/usr/bin/imunify-antivirus", Args: []string{"malware", "on-demand", "list", "--json", "--limit", "500"}, Timeout: 60 * time.Second},
@@ -125,13 +125,17 @@ func Allowlist() []Spec {
 		p("db-status", "db", "-Ne", "show global status"),
 		p("db-variables", "db", "-Ne", "show global variables where Variable_name in ('slow_query_log','innodb_buffer_pool_size','max_connections','innodb_flush_log_at_trx_commit','key_buffer_size','aria_pagecache_buffer_size','innodb_log_buffer_size','query_cache_size','sort_buffer_size','read_buffer_size','read_rnd_buffer_size','join_buffer_size','thread_stack','binlog_cache_size')"),
 		p("db-engines", "db", "-Ne", "select engine, count(*) from information_schema.tables where table_schema not in ('mysql','sys','information_schema','performance_schema') group by engine"),
-		p("db-empty-passwords", "db", "-Ne", "select count(*) from mysql.user where authentication_string = '' and plugin not in ('unix_socket','auth_socket','mysql_no_login') and user not in ('mariadb.sys','mysql.sys','mysql.session','mysql.infoschema')"),
+		// Before MariaDB 10.4 the password is in the column Password, not in authentication_string.
+		// MySQL 5.7 and later have no such column: the second query is for them.
+		p("db-empty-passwords", "db", "-Ne", "select count(*) from mysql.user where authentication_string = '' and coalesce(Password, '') = '' and plugin not in ('unix_socket','auth_socket','mysql_no_login') and user not in ('mariadb.sys','mysql.sys','mysql.session','mysql.infoschema')"),
+		p("db-empty-passwords-mysql", "db", "-Ne", "select count(*) from mysql.user where authentication_string = '' and plugin not in ('unix_socket','auth_socket','mysql_no_login') and user not in ('mariadb.sys','mysql.sys','mysql.session','mysql.infoschema')"),
 		// Backups
 		p("backup-schedules", "bin", "scheduled-backup", "--list"),
 		// Date of the last successful backup for each storage, kept by Plesk itself:
 		// the remote storage is never contacted. Only dates are read, no credentials.
 		p("backup-last", "db", "-Ne", "select param, value from BackupsSettings where type = 'server' and param like 'backup%last_backup_time'"),
 		p("backup-other-levels", "db", "-Ne", "select count(*) from BackupsScheduled where active = 'true' and obj_type <> 'server'"),
+		p("backup-other-last", "db", "-Ne", "select date(max(last)) from BackupsScheduled where active = 'true' and obj_type <> 'server'"),
 		{ID: "pmm-dumps", Path: "/usr/local/psa/admin/bin/pmmcli", Args: []string{"--get-dumps-list"}, Stdin: pmmDumpQuery, Timeout: 120 * time.Second},
 	}
 }

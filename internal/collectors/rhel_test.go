@@ -94,7 +94,7 @@ func TestSystemOnAlmaLinux(t *testing.T) {
 }
 
 func TestRpmVerifyUsesTheDpkgFormat(t *testing.T) {
-	f := parseDpkgVerify([]byte(almaRpmVerify))
+	f := parseDpkgVerify(fstest.MapFS{}, []byte(almaRpmVerify))
 	if f["altered_system"] != 1 || f["altered_other"] != 1 || f["conffiles_changed"] != 1 || f["missing"] != 1 {
 		t.Errorf("rpm -Va = %v", f)
 	}

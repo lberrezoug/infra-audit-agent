@@ -1,16 +1,20 @@
 package collectors
 
 import (
+	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io/fs"
 	"path"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
 	"agent/internal/collect"
+	"agent/internal/privacy"
 	"agent/internal/safefs"
 	"agent/internal/scan"
 )
@@ -258,6 +262,85 @@ func sshKeyFacts(fsys fs.FS, users map[string]string, usersOK bool, now time.Tim
 // Directories where an altered file means a compromised system.
 var systemDirs = regexp.MustCompile(`^/(usr/)?(bin|sbin|lib|lib32|lib64|libx32|libexec)/`)
 
+// maxAlteredNames bounds the names of altered programs in the document; the
+// count stays complete.
+const maxAlteredNames = 20
+
+var (
+	bytecodeRe = regexp.MustCompile(`^(/usr/lib(?:64)?/python3[^/]*/(?:.+/)?)__pycache__/([^/]+)\.cpython-(\d{2,3})(?:\.opt-[12])?\.pyc$`)
+	// The wrapper Plesk puts in place of postdrop, seen on its servers.
+	postdropRe = regexp.MustCompile(`^#!/bin/(?:ba)?sh\n# PLESK_POSTDROP_WRAPPER\nexec "(/usr/lib(?:64)?/plesk-9\.0/sendmail/postdrop)" "\$@"\n?$`)
+)
+
+// replacedByPlesk says whether an altered program is the one Plesk installs in
+// its place. It is proved, never assumed from the name: suexec must be the very
+// file of the Plesk package, itself not altered; postdrop must be exactly the
+// known wrapper.
+func replacedByPlesk(fsys fs.FS, p string, altered []string) bool {
+	switch p {
+	case "/usr/sbin/suexec", "/usr/lib/apache2/suexec":
+		got, err := safefs.ReadFile(fsys, strings.TrimPrefix(p, "/"), maxProgram)
+		if err != nil || len(got) == 0 {
+			return false
+		}
+		for _, lib := range []string{"/usr/lib64", "/usr/lib"} {
+			own := lib + "/plesk-9.0/suexec/psa-suexec"
+			if contains(altered, own) {
+				continue
+			}
+			if want, err := safefs.ReadFile(fsys, strings.TrimPrefix(own, "/"), maxProgram); err == nil && bytes.Equal(got, want) {
+				return true
+			}
+		}
+	case "/usr/sbin/postdrop":
+		b, err := safefs.ReadFile(fsys, "usr/sbin/postdrop", maxSmallFile)
+		if err != nil {
+			return false
+		}
+		m := postdropRe.FindSubmatch(b)
+		if m == nil || contains(altered, string(m[1])) {
+			return false
+		}
+		// The program it starts must be there, a regular file: a link is refused.
+		_, err = safefs.ReadFile(fsys, strings.TrimPrefix(string(m[1]), "/"), maxProgram)
+		return err == nil
+	}
+	return false
+}
+
+// rewrittenByPython says whether an altered cache file is the one Python writes
+// again by itself: its source belongs to the package, is unaltered, and the cache
+// carries the date and size of that source. Any other one stays an altered
+// program: Python would run it.
+func rewrittenByPython(fsys fs.FS, p string, altered []string, gone map[string]bool) bool {
+	m := bytecodeRe.FindStringSubmatch(p)
+	if m == nil {
+		return false
+	}
+	source := m[1] + m[2] + ".py"
+	if contains(altered, source) || gone[source] {
+		return false
+	}
+	b, err := safefs.ReadFile(fsys, strings.TrimPrefix(p, "/"), maxProgram)
+	info, serr := fs.Lstat(fsys, strings.TrimPrefix(source, "/"))
+	if err != nil || serr != nil || !info.Mode().IsRegular() || len(b) < 16 {
+		return false
+	}
+	// Magic number, then since Python 3.7 a flags field, zero for a dated cache.
+	at := 4
+	if v, _ := strconv.Atoi(m[3]); v >= 37 {
+		if binary.LittleEndian.Uint32(b[4:]) != 0 {
+			return false
+		}
+		at = 8
+	}
+	return binary.LittleEndian.Uint32(b[at:]) == uint32(info.ModTime().Unix()) && // #nosec G115 -- Python keeps the low 32 bits too
+		binary.LittleEndian.Uint32(b[at+4:]) == uint32(info.Size()) // #nosec G115 -- same
+}
+
+// maxProgram bounds a program read to be compared.
+const maxProgram = 4 << 20
+
 func packageFacts(ctx context.Context, d collect.Deps) map[string]any {
 	id := "dpkg-verify"
 	if _, err := fs.Stat(d.FS, "usr/bin/dpkg"); err != nil {
@@ -271,32 +354,58 @@ func packageFacts(ctx context.Context, d collect.Deps) map[string]any {
 	if err != nil || res.Truncated || (res.ExitCode != 0 && res.ExitCode != 1) {
 		return map[string]any{"status": "error"}
 	}
-	return parseDpkgVerify(res.Stdout)
+	return parseDpkgVerify(d.FS, res.Stdout)
 }
 
 // parseDpkgVerify reads "dpkg -V" or "rpm -Va" lines: nine check characters
 // (the third is "5" when the digest differs) or "missing", an optional file
 // attribute ("c" for configuration files; rpm also has d, g, l, r), then the path.
-func parseDpkgVerify(b []byte) map[string]any {
-	system, other, conf, missing := 0, 0, 0, 0
+func parseDpkgVerify(fsys fs.FS, b []byte) map[string]any {
+	other, conf, missing, bytecode := 0, 0, 0, 0
+	altered := []string{}     // system programs and libraries
+	gone := map[string]bool{} // files no longer there
 	for _, l := range strings.Split(string(b), "\n") {
 		fl := strings.Fields(l)
 		if len(fl) < 2 {
 			continue
 		}
-		p := fl[len(fl)-1]
-		isConf := len(fl) == 3 && fl[1] == "c"
+		i := strings.Index(l, " /") // a path may hold spaces
+		if i < 0 {
+			continue
+		}
+		p := l[i+1:]
+		isConf := fl[1] == "c"
 		switch {
 		case fl[0] == "missing":
 			missing++
+			gone[p] = true
 		case len(fl[0]) != 9 || fl[0][2] != '5':
 		case isConf:
 			conf++
 		case systemDirs.MatchString(p):
-			system++
+			altered = append(altered, p)
 		default:
 			other++
 		}
 	}
-	return map[string]any{"status": "ok", "altered_system": system, "altered_other": other, "conffiles_changed": conf, "missing": missing}
+	system, byPlesk := []string{}, 0
+	for _, p := range altered {
+		if rewrittenByPython(fsys, p, altered, gone) {
+			bytecode++
+			continue
+		}
+		if replacedByPlesk(fsys, p, altered) {
+			byPlesk++
+			continue
+		}
+		system = append(system, p)
+	}
+	names := []string{}
+	for _, p := range system {
+		if len(names) < maxAlteredNames && !privacy.Leaks("path", p) {
+			names = append(names, p)
+		}
+	}
+	return map[string]any{"status": "ok", "altered_system": len(system), "altered_names": names, "replaced_by_plesk": byPlesk,
+		"altered_bytecode": bytecode, "altered_other": other, "conffiles_changed": conf, "missing": missing}
 }

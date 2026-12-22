@@ -60,7 +60,7 @@ c db-version $P db -Ne "select version()"
 c db-status $P db -Ne "show global status"
 c db-variables $P db -Ne "show global variables where Variable_name in ('slow_query_log','innodb_buffer_pool_size','max_connections','innodb_flush_log_at_trx_commit')"
 c db-engines $P db -Ne "select engine, count(*) from information_schema.tables where table_schema not in ('mysql','sys','information_schema','performance_schema') group by engine"
-c db-empty-passwords $P db -Ne "select count(*) from mysql.user where authentication_string = '' and plugin in ('mysql_native_password','')"
+c db-empty-passwords $P db -Ne "select count(*) from mysql.user where authentication_string = '' and coalesce(Password, '') = '' and plugin not in ('unix_socket','auth_socket','mysql_no_login')"
 c backup-schedules $P bin scheduled-backup --list
 echo '<?xml version="1.0"?><dump-list-query><dumps-storage-credentials storage-type="local"><root-dir>/var/lib/psa/dumps</root-dir></dumps-storage-credentials><object-specification type="server" guid="" name=""/></dump-list-query>' | /usr/local/psa/admin/bin/pmmcli --get-dumps-list >"$OUT/cmd/pmm-dumps.txt" 2>/dev/null
 for f in /etc/os-release /etc/debian_version /proc/meminfo /proc/uptime /proc/loadavg /etc/passwd /etc/nginx/nginx.conf /var/run/reboot-required /root/.ssh/authorized_keys; do [ -e "$f" ] && { mkdir -p "$OUT/files$(dirname $f)"; cp "$f" "$OUT/files$f"; }; done

@@ -73,7 +73,11 @@ func (Database) Collect(ctx context.Context, d collect.Deps) (map[string]any, er
 		}
 		f["tables_by_engine"] = eng
 	}
-	if out, err := run(ctx, d, "db-empty-passwords"); err == nil {
+	out, err = run(ctx, d, "db-empty-passwords")
+	if err != nil {
+		out, err = run(ctx, d, "db-empty-passwords-mysql")
+	}
+	if err == nil {
 		setInt(f, "users_without_password", string(out))
 	}
 	if out, err := run(ctx, d, "perf-db"); err == nil {
@@ -169,6 +173,8 @@ type Backups struct {
 func (Backups) Name() string               { return "backups" }
 func (Backups) Applies(e collect.Env) bool { return e.HasPlesk }
 
+var dayRe = regexp.MustCompile(`^[1-9]\d{3}-\d{2}-\d{2}$`)
+
 var scheduleRe = regexp.MustCompile(`^\s*(true|false)\s+(\S+)\s+(\S+)\s+(\d{4}-\d{2}-\d{2} \d{2}:\d{2})?:?\d*\s*(\S+)\s+(\S+)\s+(\S+)\s+(\d+)\s*$`)
 
 func (b Backups) Collect(ctx context.Context, d collect.Deps) (map[string]any, error) {
@@ -192,6 +198,12 @@ func (b Backups) Collect(ctx context.Context, d collect.Deps) (map[string]any, e
 	if out, err := run(ctx, d, "backup-other-levels"); err == nil {
 		if n, err := strconv.Atoi(strings.TrimSpace(string(out))); err == nil && n >= 0 {
 			f["other_level_schedules"] = n
+		}
+	}
+	// When Plesk last started one of them: not a proof that it succeeded.
+	if out, err := run(ctx, d, "backup-other-last"); err == nil {
+		if day := strings.TrimSpace(string(out)); dayRe.MatchString(day) {
+			f["other_level_last_run"] = day
 		}
 	}
 	dumps, latest, offsite, ok := backupDumps(ctx, d, now().Location())
