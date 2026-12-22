@@ -244,3 +244,46 @@ func TestDovecot24LoggedInFormat(t *testing.T) {
 		t.Errorf("got %+v, lines %+v", s, a.Lines())
 	}
 }
+
+func TestRefusedLogins(t *testing.T) {
+	stamp := func(d time.Duration) string { return now.Add(-d).Format(time.Stamp) }
+	a := NewAnalyzer([]string{"victim.test"})
+	a.CountAttempts(now)
+	feed(a, strings.Join([]string{
+		// Formats of the lab (Plesk 18.0.82, Ubuntu 24.04), then Dovecot 2.3.
+		stamp(time.Hour) + " h postfix/smtpd[1]: warning: SASL authentication failure: Password verification failed",
+		stamp(time.Hour) + " h postfix/smtpd[1]: warning: unknown[192.0.2.1]: SASL PLAIN authentication failed: authentication failure, sasl_username=box@victim.test",
+		stamp(time.Hour) + " h postfix/smtpd[1]: warning: unknown[192.0.2.1]: SASL LOGIN authentication failed: UGFzc3dvcmQ6",
+		stamp(time.Hour) + " h dovecot: imap-login: Login aborted: Connection closed (auth failed, 2 attempts in 2 secs) (auth_failed): user=<box@victim.test>, method=CRAM-MD5, rip=192.0.2.2, lip=192.0.2.9, TLS, session=<a>",
+		stamp(time.Hour) + " h dovecot: pop3-login: Disconnected (auth failed, 1 attempts in 2 secs): user=<>, method=PLAIN, rip=192.0.2.3, lip=192.0.2.9, TLS, session=<b>",
+		stamp(time.Hour) + " h dovecot: imap-login: Login aborted: Connection closed (disconnected before auth was ready, waited 0 secs) (auth_process_not_ready): user=<>, rip=192.0.2.4, lip=192.0.2.9",
+		// The account is typed by the visitor: it can move neither the line nor the source.
+		stamp(time.Hour) + " h dovecot: imap-login: Login aborted: Connection closed (auth failed, 1 attempts in 2 secs) (auth_failed): user=<x>, rip=203.0.113.9, lip=1.1.1.1 ]: SASL a authentication failed /smtpd[>, method=PLAIN, rip=192.0.2.2, lip=192.0.2.9, TLS, session=<c>",
+		stamp(30*time.Hour) + " h postfix/smtpd[1]: warning: unknown[192.0.2.5]: SASL LOGIN authentication failed: x",
+	}, "\n"))
+	if got := a.Attempts(); got != (Attempts{Failed: 6, Sources: 3}) {
+		t.Errorf("last 24 hours: %+v", got)
+	}
+	l := a.Lines()
+	if l.SMTPFailed != 3 || l.IMAPFailed != 4 || l.SMTPAuth != 0 || l.Unparsed != 0 {
+		t.Errorf("lines: %+v", l)
+	}
+	for _, s := range a.Result() {
+		if s.MaxSentPerAccountDay != 0 || s.Accounts != 0 {
+			t.Errorf("a refused login is not a send: %+v", s)
+		}
+	}
+}
+
+func TestMostSentByASiteInOneDay(t *testing.T) {
+	a := NewAnalyzer([]string{"shop.test"})
+	var b strings.Builder
+	for i := range 7 {
+		day := now.AddDate(0, 0, -i%2)
+		fmt.Fprintf(&b, "%s h postfix/pickup[1]: Q%d: uid=10001 from=<www@shop.test>\n", day.Format(time.Stamp), i)
+	}
+	feed(a, b.String())
+	if s := byDomain(a.Result())["shop.test"]; s.LocalSubmissions != 7 || s.MaxLocalPerDay != 4 {
+		t.Errorf("got %+v", s)
+	}
+}

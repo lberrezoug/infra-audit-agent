@@ -22,7 +22,7 @@ func TestSecurityFromLab(t *testing.T) {
 		t.Errorf("keys=%v uid0=%v", f["root_keys_count"], f["uid0_extra_count"])
 	}
 	fb := f["fail2ban"].(map[string]any)
-	if fb["active"] != true || fb["recidive"] != true || fb["ban_s"] != 600 || fb["window_s"] != 600 || fb["max_retry"] != 5 || fb["recidive_ban_s"] != 604800 || fb["jails_count"] != 14 {
+	if fb["active"] != true || fb["recidive"] != true || fb["ban_s"] != 600 || fb["window_s"] != 600 || fb["max_retry"] != 5 || fb["recidive_ban_s"] != 604800 || fb["jails_count"] != 14 || fb["guards_smtp"] != true || fb["guards_imap"] != true || fb["guards_panel"] != true {
 		t.Errorf("fail2ban = %v", fb)
 	}
 	fw := f["firewall"].(map[string]any)

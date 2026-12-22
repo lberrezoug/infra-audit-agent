@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"agent/internal/collect"
 )
@@ -58,6 +59,9 @@ func (Plesk) Collect(ctx context.Context, d collect.Deps) (map[string]any, error
 	if out, err := run(ctx, d, "waf"); err == nil {
 		s := sections(out)
 		f["waf"] = map[string]any{"engine": s["waf-rule-engine"], "web_server": s["waf-web-server"], "rule_set": s["waf-rule-set"], "update_period": s["waf-rule-set-update-period"], "preset": s["waf-config-preset"]}
+	}
+	if at := panelAttempts(ctx, d.FS, time.Now()); at != nil {
+		f["login_attempts_24h"] = at
 	}
 	if out, err := run(ctx, d, "advisor-rating"); err == nil {
 		var r struct {

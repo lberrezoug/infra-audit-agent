@@ -48,13 +48,13 @@ cloud-init...), main services and local firewall tools. It then runs the **audit
 | Area | Examples |
 |---|---|
 | System | OS version, pending security updates, reboot required, disks, memory, time sync, failed services |
-| Security | SSH settings and weak algorithms, firewall, Fail2ban, extra root accounts, recent SSH keys, suspicious scheduled tasks, ImunifyAV or Imunify360: date and size of the last full scan, schedule, detections (signature, site, log or not; never the path) |
+| Security | SSH settings and weak algorithms, firewall, Fail2ban, extra root accounts, recent SSH keys, suspicious scheduled tasks, ImunifyAV or Imunify360: date and size of the last full scan, schedule, detections (signature, site, log or not; never the path); refused SSH and panel logins and addresses banned by Fail2ban in the last 24 hours (counters only) |
 | Hardening | accounts without password, sudo without password, kernel network and memory settings, SELinux or AppArmor, `/tmp` options, `/etc/ld.so.preload`, programs run or set-user-ID files in temporary folders, persistent logs, auditd (counts and flags only) |
 | Integrity (`--deep`) | altered system packages, web shells, PHP hidden in images or placed in upload, image and style folders of websites |
 | Plesk | version, license, automatic updates, two-factor authentication of administrators, restriction of the panel to some networks (policy and number of networks, never the addresses), ModSecurity, Advisor |
 | Websites | PHP versions and settings, certificates, HTTPS redirect, exposed files, security headers |
 | Applications | WordPress (through WP Toolkit), Laravel and Node.js: versions, debug mode, public package versions |
-| Mail | SPF, DKIM, DMARC, antispam and mail antivirus running (fixed program names: ClamAV, Dr.Web, Kaspersky, SpamAssassin, Rspamd, Amavis), sending limits, open relay, queue, signs of a stolen mailbox (counters only) |
+| Mail | SPF, DKIM, DMARC, antispam and mail antivirus running (fixed program names: ClamAV, Dr.Web, Kaspersky, SpamAssassin, Rspamd, Amavis), sending limits, open relay, queue, signs of a stolen mailbox, refused logins of the last 24 hours, mail sent by the sites (counters only) |
 | Database | MariaDB version, memory settings, accounts without a password, slow query log |
 | Backups | schedules, date and result of the last backup, remote copy |
 

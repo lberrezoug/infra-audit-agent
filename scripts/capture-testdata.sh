@@ -17,7 +17,8 @@ c f2b-status fail2ban-client status
 for j in ssh recidive plesk-postfix plesk-panel; do for a in bantime findtime maxretry; do c "f2b-get_${j}_$a" fail2ban-client get "$j" "$a"; done; done
 c iptables-rules iptables -S
 c listening ss -tulnH
-c ssh-journal_ssh journalctl --since -24h --no-pager -q -o short-iso -u ssh
+c ssh-journal_ssh journalctl --since -24h --no-pager -q -o cat -u ssh
+c f2b-bans sqlite3 -readonly -csv 'file:/var/lib/fail2ban/fail2ban.sqlite3?mode=ro' "select count(distinct case when jail <> 'recidive' then ip end), count(distinct case when jail = 'recidive' then ip end) from bans where timeofban > strftime('%s', 'now') - 86400"
 c imunify-version imunify-antivirus version
 c imunify-malicious imunify-antivirus malware malicious list --json --limit 500
 c imunify-scans imunify-antivirus malware on-demand list --json --limit 500

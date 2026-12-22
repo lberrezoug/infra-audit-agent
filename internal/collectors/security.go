@@ -77,12 +77,18 @@ func (Security) Collect(ctx context.Context, d collect.Deps) (map[string]any, er
 		f["listening"] = parseListening(out)
 	}
 	for _, unit := range []string{"ssh", "sshd"} {
-		if out, err := run(ctx, d, "ssh-journal", unit); err == nil && len(out) > 0 {
-			failed, sources, pwd, key := parseSSHJournal(out)
+		// A server under heavy attack writes more than one command may return:
+		// what was read is kept, and said to be a minimum.
+		if res, err := d.Run.Run(ctx, "ssh-journal", unit); err == nil && len(res.Stdout) > 0 && (res.ExitCode == 0 || res.Truncated) {
+			failed, sources, pwd, key := parseSSHJournal(res.Stdout)
+			f["ssh_failed_partial"] = res.Truncated
 			f["ssh_failed_24h"], f["ssh_failed_sources_24h"] = failed, sources
 			f["ssh_password_logins_24h"], f["ssh_key_logins_24h"] = pwd, key
 			break
 		}
+	}
+	if bans := recentBans(ctx, d); bans != nil {
+		f["fail2ban_bans_24h"] = bans
 	}
 	antivirus(ctx, d, f)
 	if len(errs) > 0 {
@@ -205,6 +211,11 @@ func fail2ban(ctx context.Context, d collect.Deps) map[string]any {
 		}
 	}
 	fb["jails_count"], fb["recidive"] = len(jails), contains(jails, "recidive")
+	// Whether a robot guessing passwords is stopped on each door (jail names of
+	// Plesk, then of the distributions).
+	fb["guards_smtp"] = contains(jails, "plesk-postfix") || contains(jails, "postfix-sasl") || contains(jails, "postfix")
+	fb["guards_imap"] = contains(jails, "plesk-dovecot") || contains(jails, "dovecot")
+	fb["guards_panel"] = contains(jails, "plesk-panel")
 	get := func(jail, attr string) (int, bool) {
 		out, err := run(ctx, d, "f2b-get", jail, attr)
 		if err != nil {
@@ -335,22 +346,25 @@ func scope(host string) string {
 	return "public"
 }
 
-var fromRe = regexp.MustCompile(`from (\S+) port`)
+// The name in the middle is typed by the visitor: only both ends are trusted.
+var sshLoginRe = regexp.MustCompile(`^(Failed|Accepted) (password|publickey) for .* from ([0-9A-Fa-f:.]+) port \d+ ssh2(?:: [\w-]+ SHA256:[\w+/=]+)?$`)
 
 // parseSSHJournal counts failed and successful logins; source addresses are
 // reduced to their /24 or /48 network before counting.
 func parseSSHJournal(b []byte) (failed, sources, passwordLogins, keyLogins int) {
 	nets := map[string]bool{}
 	for _, l := range strings.Split(string(b), "\n") {
+		m := sshLoginRe.FindStringSubmatch(l)
+		if m == nil {
+			continue
+		}
 		switch {
-		case strings.Contains(l, "Failed password"):
+		case m[1] == "Failed" && m[2] == "password":
 			failed++
-			if m := fromRe.FindStringSubmatch(l); m != nil {
-				nets[privacy.TruncateIP(m[1])] = true
-			}
-		case strings.Contains(l, "Accepted password"):
+			nets[privacy.TruncateIP(m[3])] = true
+		case m[1] == "Accepted" && m[2] == "password":
 			passwordLogins++
-		case strings.Contains(l, "Accepted publickey"):
+		case m[1] == "Accepted":
 			keyLogins++
 		}
 	}

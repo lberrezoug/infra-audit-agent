@@ -253,6 +253,7 @@ func (m Mail) logStats(ctx context.Context, d collect.Deps, now time.Time, hoste
 	ctx, cancel := context.WithTimeout(ctx, logReadTimeout)
 	defer cancel()
 	a := maillog.NewAnalyzer(hosted)
+	a.CountAttempts(now)
 	info, err := maillog.Scan(ctx, d.FS, limit, now, a)
 	logs := map[string]any{"files": info.Files, "bytes_read": info.BytesRead, "truncated": info.Truncated}
 	if !info.Since.IsZero() {
@@ -263,6 +264,7 @@ func (m Mail) logStats(ctx context.Context, d collect.Deps, now time.Time, hoste
 		logs["status"] = "ok"
 		logs["lines"] = a.Lines()
 		f["domains"] = a.Result()
+		f["login_attempts_24h"] = a.Attempts()
 	case errors.Is(err, maillog.ErrNoLogs):
 		logs["status"] = "missing"
 	case errors.Is(err, maillog.ErrTooLarge):

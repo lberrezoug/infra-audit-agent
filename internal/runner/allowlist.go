@@ -45,10 +45,13 @@ func Allowlist() []Spec {
 		{ID: "sshd-config", Path: "/usr/sbin/sshd", Args: []string{"-T"}},
 		{ID: "f2b-status", Path: "/usr/bin/fail2ban-client", Args: []string{"status"}},
 		{ID: "f2b-get", Path: "/usr/bin/fail2ban-client", Args: []string{"get", "{}", "{}"}, ExtraPattern: tokenPattern},
+		// Counts only: addresses banned in the last 24 hours, then those banned again by "recidive".
+		{ID: "f2b-bans", Path: sqlite3, Args: []string{"-readonly", "-csv", "file:/var/lib/fail2ban/fail2ban.sqlite3?mode=ro",
+			"select count(distinct case when jail <> 'recidive' then ip end), count(distinct case when jail = 'recidive' then ip end) from bans where timeofban > strftime('%s', 'now') - 86400"}},
 		{ID: "iptables-rules", Path: "/usr/sbin/iptables", Args: []string{"-S"}},
 		{ID: "ip6tables-rules", Path: "/usr/sbin/ip6tables", Args: []string{"-S"}},
 		{ID: "listening", Path: "/usr/bin/ss", Args: []string{"-tulnH"}},
-		{ID: "ssh-journal", Path: "/usr/bin/journalctl", Args: []string{"--since", "-24h", "--no-pager", "-q", "-o", "short-iso", "-u", "{}"}, ExtraPattern: unitPattern},
+		{ID: "ssh-journal", Path: "/usr/bin/journalctl", Args: []string{"--since", "-24h", "--no-pager", "-q", "-o", "cat", "-u", "{}"}, ExtraPattern: unitPattern},
 		// Red Hat family (man dnf, man needs-restarting, man rpm); formats seen
 		// on AlmaLinux 8 and 9. "-C" reads the local cache only: nothing is downloaded.
 		{ID: "dnf-security", Path: "/usr/bin/dnf", Args: []string{"-C", "-q", "updateinfo", "list", "--security"}, Timeout: 120 * time.Second},

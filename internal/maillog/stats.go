@@ -5,6 +5,7 @@ import (
 	"net/netip"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -38,6 +39,7 @@ type DomainStats struct {
 	ImapMaxIPsPerAccount24h int            `json:"imap_max_ips_per_account_24h"`
 	RejectsByProvider       map[string]int `json:"rejects_by_provider"`
 	LocalSubmissions        int            `json:"local_submissions"`
+	MaxLocalPerDay          int            `json:"max_local_per_day"` // sent by the sites and scripts of the server
 }
 
 // MaxSourcesCounted caps each set of source addresses: above the thresholds
@@ -53,6 +55,9 @@ type LineCounts struct {
 	Pickup    int `json:"pickup"`
 	Refused   int `json:"refused"`
 	Unparsed  int `json:"unparsed"`
+	// Refused logins, in every file read (Attempts keeps the last 24 hours).
+	SMTPFailed int `json:"smtp_failed"`
+	IMAPFailed int `json:"imap_failed"`
 }
 
 func (c *LineCounts) add(o LineCounts) {
@@ -61,12 +66,16 @@ func (c *LineCounts) add(o LineCounts) {
 	c.Pickup += o.Pickup
 	c.Refused += o.Refused
 	c.Unparsed += o.Unparsed
+	c.SMTPFailed += o.SMTPFailed
+	c.IMAPFailed += o.IMAPFailed
 }
 
 var (
 	smtpdAuthRe = regexp.MustCompile(`postfix[^ :]*/smtpd\[\d+\]: (\w+): client=[^ ]*\[([0-9A-Fa-f:.]+)\](?::\d+)?, sasl_method=[^,]*, sasl_username=([^ ,]+)`)
 	pickupRe    = regexp.MustCompile(`postfix[^ :]*/pickup\[\d+\]: (\w+): uid=\d+ from=<([^>]*)>`)
 	deliveryRe  = regexp.MustCompile(`postfix[^ :]*/smtp\[\d+\]: (\w+): to=<[^>]*>,.*? relay=([^,\[ ]+)[^,]*,.* status=(?:deferred|bounced) \((.*)\)`)
+	smtpFailRe  = regexp.MustCompile(`postfix[^ :]*/smtpd\[\d+\]: warning: [^ ]*\[([0-9A-Fa-f:.]+)\](?::\d+)?: SASL [\w-]+ authentication failed`)
+	imapFailRe  = regexp.MustCompile(`dovecot(?:\[\d+\])?: (?:imap|pop3|managesieve|submission)-login: [^<]*\(auth failed, (\d{1,6}) attempts[^<]*user=<.*>, (?:method=[\w-]+, )?rip=([0-9A-Fa-f:.]+), lip=`)
 	removedRe   = regexp.MustCompile(`postfix[^ :]*/qmgr\[\d+\]: (\w+): removed$`)
 	dovecotRe   = regexp.MustCompile(`dovecot(?:\[\d+\])?: (?:imap|pop3)-login: (?:Login|Logged in): user=<([^>]+)>.*?\brip=([0-9A-Fa-f:.]+)`)
 	policyRe    = regexp.MustCompile(`\b([45])\.7\.(\d{1,3})\b`)
@@ -115,23 +124,36 @@ type domain struct {
 	sentDay    map[int64]int
 	rejects    map[string]int
 	local      int
+	localDay   map[int64]int
 }
 
 // state holds the counters of one or several files.
 type state struct {
 	domains map[string]*domain
 	lines   LineCounts
+	failed  int // refused logins of the last 24 hours
+	from    set // their sources
 }
 
-func newState() *state { return &state{domains: map[string]*domain{}} }
+func newState() *state { return &state{domains: map[string]*domain{}, from: set{}} }
 
 func (st *state) dom(name string) *domain {
 	d := st.domains[name]
 	if d == nil {
-		d = &domain{smtp: map[uint64]*account{}, imap: map[uint64]*account{}, sentDay: map[int64]int{}, rejects: map[string]int{}}
+		d = &domain{smtp: map[uint64]*account{}, imap: map[uint64]*account{}, sentDay: map[int64]int{}, rejects: map[string]int{}, localDay: map[int64]int{}}
 		st.domains[name] = d
 	}
 	return d
+}
+
+// maxAttackSources bounds the sources of refused logins kept in memory; the
+// count then reads as "at least".
+const maxAttackSources = 200_000
+
+func (st *state) addSource(h uint64) {
+	if len(st.from) < maxAttackSources {
+		st.from[h] = struct{}{}
+	}
 }
 
 func mergeAccounts(dst, src map[uint64]*account) {
@@ -151,6 +173,10 @@ func mergeAccounts(dst, src map[uint64]*account) {
 
 func (st *state) merge(src *state) {
 	st.lines.add(src.lines)
+	st.failed += src.failed
+	for h := range src.from {
+		st.addSource(h)
+	}
 	for name, s := range src.domains {
 		d := st.dom(name)
 		mergeAccounts(d.smtp, s.smtp)
@@ -162,6 +188,9 @@ func (st *state) merge(src *state) {
 			d.rejects[k] += n
 		}
 		d.local += s.local
+		for k, n := range s.localDay {
+			d.localDay[k] += n
+		}
 	}
 }
 
@@ -175,6 +204,27 @@ type Analyzer struct {
 	pending *state
 	queue   map[string]string // queue id -> domain
 	seen    map[uint64]struct{}
+	since   time.Time // start of the last 24 hours; zero: Attempts stays at 0
+}
+
+// Attempts counts the refused logins of the last 24 hours, never whose.
+type Attempts struct {
+	Failed  int `json:"failed"`
+	Sources int `json:"sources"`
+}
+
+// CountAttempts sets the end of the 24 hours covered by Attempts.
+func (a *Analyzer) CountAttempts(now time.Time) { a.since = now.Add(-24 * time.Hour) }
+
+// Attempts returns the refused logins of the committed files.
+func (a *Analyzer) Attempts() Attempts { return Attempts{a.total.failed, len(a.total.from)} }
+
+func (a *Analyzer) refused(st *state, n int, ip string, t time.Time) {
+	if a.since.IsZero() || t.Before(a.since) || t.After(a.since.Add(25*time.Hour)) { // a line without a time is before
+		return
+	}
+	st.failed += n
+	st.addSource(a.hash(sourceKey(ip)))
 }
 
 // NewAnalyzer counts per domain for the domains hosted on the server; every
@@ -256,6 +306,24 @@ func (a *Analyzer) add(l Line) {
 		return
 	}
 	switch {
+	// Before the accepted logins: a refused one names its account the same way.
+	case strings.Contains(l.Text, "]: SASL ") && strings.Contains(l.Text, " authentication failed") && !strings.Contains(l.Text, "-login: "):
+		m := smtpFailRe.FindStringSubmatch(l.Text)
+		if m == nil {
+			st.lines.Unparsed++
+			return
+		}
+		st.lines.SMTPFailed++
+		a.refused(st, 1, m[1], l.Time)
+	case strings.Contains(l.Text, "-login: ") && strings.Contains(l.Text, "(auth failed, "):
+		m := imapFailRe.FindStringSubmatch(l.Text)
+		if m == nil {
+			st.lines.Unparsed++
+			return
+		}
+		n, _ := strconv.Atoi(m[1]) // digits only
+		st.lines.IMAPFailed += n
+		a.refused(st, n, m[2], l.Time)
 	case strings.Contains(l.Text, "sasl_username="):
 		m := smtpdAuthRe.FindStringSubmatch(l.Text)
 		if m == nil {
@@ -285,6 +353,7 @@ func (a *Analyzer) add(l Line) {
 		d.local++
 		if !l.Time.IsZero() {
 			d.sentDay[l.Time.Unix()/86400]++
+			d.localDay[l.Time.Unix()/86400]++
 		}
 	case strings.Contains(l.Text, "-login: Login: ") || strings.Contains(l.Text, "-login: Logged in: "):
 		m := dovecotRe.FindStringSubmatch(l.Text)
@@ -376,6 +445,9 @@ func (a *Analyzer) Result() []DomainStats {
 		sort.Slice(days, func(i, j int) bool { return days[i] < days[j] })
 		for _, k := range days {
 			s.SentPerDay = append(s.SentPerDay, DayCount{time.Unix(k*86400, 0).UTC().Format(time.DateOnly), d.sentDay[k]})
+		}
+		for _, n := range d.localDay {
+			s.MaxLocalPerDay = max(s.MaxLocalPerDay, n)
 		}
 		for k, v := range d.rejects {
 			s.RejectsByProvider[k] = v
