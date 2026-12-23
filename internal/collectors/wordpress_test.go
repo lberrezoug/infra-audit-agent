@@ -30,7 +30,7 @@ func TestWordPressFromLab(t *testing.T) {
 	w := inst[0].(map[string]any)
 	for k, v := range map[string]any{
 		"domain": "lab-wp.test", "version": "6.4.15", "outdated": true, "risk_score": 3.0,
-		"vulnerabilities_active": 13, "plugins_with_updates": 1, "themes_with_updates": 3,
+		"vulnerabilities_open": 3, "plugins_with_updates": 1, "themes_with_updates": 3,
 		"measures_resolved": 8, "measures_unresolved": 11, "measures_inapplicable": 1,
 		"infected": false,
 	} {
@@ -133,5 +133,22 @@ func TestWordPressSaysWhyTheMeasuresAreMissing(t *testing.T) {
 	var p *collect.PartialError
 	if !errors.As(err, &p) || len(p.Notes) != 1 {
 		t.Fatalf("err %v", err)
+	}
+}
+
+func TestOpenVulnerabilities(t *testing.T) {
+	for in, want := range map[string]any{
+		`{"CVE-1":["WF-1","WF-2"],"WF-3":[]}`: 2, `{}`: 0, `[]`: 0, `null`: nil, `not json`: nil, `12`: nil,
+	} {
+		w := map[string]any{}
+		addProps(w, map[string]string{"statisticsVulnerabilitiesActive": in})
+		if got := w["vulnerabilities_open"]; got != want {
+			t.Errorf("%s: %v, want %v", in, got, want)
+		}
+	}
+	w := map[string]any{}
+	addProps(w, map[string]string{"statisticsVulnerabilitiesCountFoundActive": "20"})
+	if len(w) != 0 {
+		t.Errorf("the counter of all those ever found must not be used: %v", w)
 	}
 }

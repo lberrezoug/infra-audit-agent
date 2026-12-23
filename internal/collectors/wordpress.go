@@ -126,7 +126,18 @@ func addProps(w map[string]any, p map[string]string) {
 			w["risk_score"] = r.Status.Normalized
 		}
 	}
-	for key, prop := range map[string]string{"vulnerabilities_active": "statisticsVulnerabilitiesCountFoundActive", "plugins_with_updates": "amountOfPluginsWithUpdates", "themes_with_updates": "amountOfThemesWithUpdates"} {
+	// The vulnerabilities still open, one key each. The counter
+	// statisticsVulnerabilitiesCountFoundActive adds up all those ever found:
+	// it does not go down when a site is updated.
+	if s, ok := p["statisticsVulnerabilitiesActive"]; ok {
+		var open map[string]json.RawMessage
+		if s == "[]" { // PHP writes an empty map as a list
+			w["vulnerabilities_open"] = 0
+		} else if json.Unmarshal([]byte(s), &open) == nil && open != nil {
+			w["vulnerabilities_open"] = len(open)
+		}
+	}
+	for key, prop := range map[string]string{"plugins_with_updates": "amountOfPluginsWithUpdates", "themes_with_updates": "amountOfThemesWithUpdates"} {
 		if v, err := strconv.Atoi(p[prop]); err == nil {
 			w[key] = v
 		}

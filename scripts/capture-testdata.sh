@@ -44,7 +44,7 @@ c perf-db $P ext performance-booster db:list-settings
 c node-list $P ext nodejs --list
 for d in $($P ext nodejs --list 2>/dev/null | awk 'NR>1{print $1}'); do c "node-info_$d" $P ext nodejs --info -domain "$d"; done
 c wpt-list $P ext wp-toolkit --list -format json
-c wpt-props sqlite3 -readonly -json "file:/usr/local/psa/var/modules/wp-toolkit/wp-toolkit.sqlite3?mode=ro" "select instanceId, name, value from InstanceProperties where name in ('securityCheckersStatus','securityRiskCache','statisticsVulnerabilitiesCountFoundActive','amountOfPluginsWithUpdates','amountOfThemesWithUpdates','isInfected')"
+c wpt-props sqlite3 -readonly -json "file:/usr/local/psa/var/modules/wp-toolkit/wp-toolkit.sqlite3?mode=ro" "select instanceId, name, value from InstanceProperties where name in ('securityCheckersStatus','securityRiskCache','statisticsVulnerabilitiesActive','amountOfPluginsWithUpdates','amountOfThemesWithUpdates','isInfected')"
 c wpt-core-checksums_1 $P ext wp-toolkit --wp-cli -instance-id 1 -- core verify-checksums
 c wpt-plugin-checksums_1 $P ext wp-toolkit --wp-cli -instance-id 1 -- plugin verify-checksums --all
 c mail-options $P bin mailserver --info options
