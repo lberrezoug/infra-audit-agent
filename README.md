@@ -43,6 +43,7 @@ cloud-init...), main services and local firewall tools. It then runs the **audit
 | `plesk` | `plesk`, `backups` | Plesk is installed |
 | `mail` | `mail` | Plesk and Postfix are installed |
 | `database` | `database` | Plesk and MariaDB/MySQL are installed |
+| `services` | `dns`, `ha`, `logs` | Always |
 | `sites` | `wordpress`, `apps`, `exposure`, `web` | Plesk is installed |
 
 | Area | Examples |
@@ -56,6 +57,9 @@ cloud-init...), main services and local firewall tools. It then runs the **audit
 | Applications | WordPress (through WP Toolkit), Laravel and Node.js: versions, debug mode, public package versions |
 | Mail | SPF, DKIM, DMARC, antispam and mail antivirus running (fixed program names: ClamAV, Dr.Web, Kaspersky, SpamAssassin, Rspamd, Amavis), sending limits, open relay, queue, signs of a stolen mailbox, refused logins of the last 24 hours, mail sent by the sites (counters only) |
 | Database | MariaDB version, memory settings, accounts without a password, slow query log |
+| DNS | Zones held by BIND (name, primary or secondary), who may use the server as a resolver, zones that anyone may copy, number of secondary servers (never their addresses or keys) |
+| High availability | Plesk high availability and Pacemaker: number of nodes, nodes online, quorum, fencing (never the names of the nodes) |
+| Error logs | Web server, PHP and database errors of the last 7 days, counted by kind and by site; no line, address or page is copied |
 | Backups | schedules, date and result of the last backup, remote copy |
 
 On a server without Plesk, only the `system` module runs.
@@ -155,7 +159,7 @@ cp agent-linux-amd64 /root/audit/agent
 |---|---|
 | `--out FILE` | File to write. It must not exist yet; it is created with mode 0600. |
 | `--deep` | Adds the slower integrity checks (`dpkg -V`, scan of website files). |
-| `--only a,b` | Runs only these collectors: `system`, `security`, `hardening`, `integrity`, `plesk`, `web`, `mail`, `database`, `backups`, `apps`, `exposure`, `wordpress`. |
+| `--only a,b` | Runs only these collectors: `system`, `security`, `hardening`, `integrity`, `plesk`, `web`, `mail`, `database`, `backups`, `apps`, `exposure`, `wordpress`, `dns`, `ha`, `logs`. |
 
 `agent version` prints the version. `agent run` takes `--platform`, the code in `AUDIT_CODE` (or `--code`, visible to
 other local users in `ps`) and, for tests, `--keep` (the binary is not removed). The binary is removed

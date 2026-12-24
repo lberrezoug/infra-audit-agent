@@ -41,6 +41,7 @@ func Modules() []collect.Module {
 		{Name: "plesk", Collectors: []collect.Collector{Plesk{}, Backups{}}, Applies: plesk},
 		{Name: "mail", Collectors: []collect.Collector{Mail{}}, Applies: both("postfix")},
 		{Name: "database", Collectors: []collect.Collector{Database{}}, Applies: both("mariadb")},
+		{Name: "services", Collectors: []collect.Collector{DNS{}, HA{}, Logs{}}, Applies: func(inventory.Inventory) (bool, string) { return true, "" }},
 		{Name: "sites", Collectors: []collect.Collector{WordPress{}, Apps{}, Exposure{}, Web{}}, Applies: plesk},
 	}
 }

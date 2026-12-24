@@ -54,13 +54,13 @@ func TestAnnounceInventoryAndModules(t *testing.T) {
 	inv := inventory.Inventory{OS: inventory.OS{Name: "AlmaLinux 8.10"}, Machine: inventory.Machine{Kind: "virtual", Type: "kvm"},
 		Managers: []string{"imunifyav", "plesk"}, Services: []string{"mariadb", "postfix"}}
 	announce(&b, inv, collectors.Modules(), "1.3.0")
-	want := "Detected: AlmaLinux 8.10, virtual machine (kvm), ImunifyAV, Plesk, MariaDB/MySQL, Postfix\nAudit modules: system, plesk, mail, database, sites\n"
+	want := "Detected: AlmaLinux 8.10, virtual machine (kvm), ImunifyAV, Plesk, MariaDB/MySQL, Postfix\nAudit modules: system, plesk, mail, database, services, sites\n"
 	if !strings.Contains(b.String(), want) || !strings.Contains(b.String(), "read only") {
 		t.Errorf("got %q", b.String())
 	}
 	b.Reset()
 	announce(&b, inventory.Inventory{}, collectors.Modules(), "1.3.0")
-	if !strings.Contains(b.String(), "Detected: unknown system\nAudit modules: system (not needed here: plesk, mail, database, sites)") {
+	if !strings.Contains(b.String(), "Detected: unknown system\nAudit modules: system, services (not needed here: plesk, mail, database, sites)") {
 		t.Errorf("got %q", b.String())
 	}
 }

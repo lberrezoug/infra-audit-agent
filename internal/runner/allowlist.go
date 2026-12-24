@@ -73,6 +73,8 @@ func Allowlist() []Spec {
 		{ID: "imunify360-malicious", Path: "/usr/bin/imunify360-agent", Args: []string{"malware", "malicious", "list", "--json", "--limit", "500"}, Timeout: 60 * time.Second},
 		{ID: "imunify360-scans", Path: "/usr/bin/imunify360-agent", Args: []string{"malware", "on-demand", "list", "--json", "--limit", "500"}, Timeout: 60 * time.Second},
 		{ID: "imunify360-config", Path: "/usr/bin/imunify360-agent", Args: []string{"config", "show", "--json"}, Timeout: 60 * time.Second},
+		// State of a Pacemaker cluster (man crm_mon): prints once and exits.
+		{ID: "cluster-status", Path: "/usr/sbin/crm_mon", Args: []string{"-1", "--output-as=xml"}, Timeout: 30 * time.Second},
 		// Plesk
 		p("plesk-version", "version"),
 		p("license", "bin", "keyinfo", "--list"),
