@@ -82,6 +82,8 @@ var (
 	dovecotRe   = regexp.MustCompile(`^(?:imap|pop3)-login: (?:Login|Logged in): user=<([^>]+)>.*?\brip=([0-9A-Fa-f:.]+)`)
 	smtpdUserRe = regexp.MustCompile(`^\w+: client=.*sasl_username=`)
 	programRe   = regexp.MustCompile(`^(postfix[^ :\[]*/(smtpd|pickup|smtp|qmgr)|(dovecot))(?:\[\d+\])?: `)
+	// Tag of a mail program under a name of its own ("syslog_name" of Postfix).
+	mailTagRe = regexp.MustCompile(`^[^ ]*(/smtpd|/pickup|dovecot[^ ]*|-login)(\[\d+\])?: `)
 	// Words of the lines read here, to tell a log format the agent does not know.
 	knownWordsRe = regexp.MustCompile(`sasl_username=|/pickup\[|-login: (Login|Logged in|Disconnected)|SASL \S+ authentication failed`)
 	policyRe     = regexp.MustCompile(`\b([45])\.7\.(\d{1,3})\b`)
@@ -312,8 +314,8 @@ func (a *Analyzer) add(l Line) {
 		return
 	}
 	program, text, ok := message(l.Text)
-	if !ok {
-		if knownWordsRe.MatchString(l.Text) {
+	if program == "" {
+		if knownWordsRe.MatchString(l.Text) && (!ok || mailTagRe.MatchString(text)) {
 			st.lines.Unparsed++
 		}
 		return
@@ -409,7 +411,7 @@ func (a *Analyzer) add(l Line) {
 
 // message reads the start of a syslog line, written by the system: time, host
 // and program. It returns the short name of a program of the mail system and
-// what it wrote; program is "" for any other one, and ok is false when the line
+// what it wrote; for any other one program is "" and text starts at its tag. ok is false when the line
 // does not start this way.
 func message(line string) (program, text string, ok bool) {
 	rest := ""
@@ -433,7 +435,7 @@ func message(line string) (program, text string, ok bool) {
 	}
 	m := programRe.FindStringSubmatch(rest)
 	if m == nil {
-		return "", "", true
+		return "", rest, true
 	}
 	return m[2] + m[3], rest[len(m[0]):], true
 }

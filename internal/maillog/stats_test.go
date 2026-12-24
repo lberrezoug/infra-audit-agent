@@ -315,9 +315,15 @@ func TestForgedRecordsInsideALineCountForNothing(t *testing.T) {
 }
 
 func TestAnUnknownLogFormatIsSaid(t *testing.T) {
-	a := NewAnalyzer(nil)
-	feed(a, "<22>1 h postfix/smtpd[1]: ABC: client=x[192.0.2.1], sasl_method=PLAIN, sasl_username=user@x.test")
-	if a.Lines().Unparsed != 1 {
-		t.Errorf("%+v", a.Lines())
+	for _, l := range []string{
+		"<22>1 h postfix/smtpd[1]: ABC: client=x[192.0.2.1], sasl_method=PLAIN, sasl_username=user@x.test",
+		"Dec  9 06:00:00 h mail-in/smtpd[1]: ABC: client=x[192.0.2.1], sasl_method=PLAIN, sasl_username=user@x.test",
+		"Dec  9 06:00:00 h dovecot/imap-login[7]: imap-login: Login: user=<user@x.test>, rip=192.0.2.1",
+	} {
+		a := NewAnalyzer(nil)
+		feed(a, l)
+		if a.Lines().Unparsed != 1 {
+			t.Errorf("%s: %+v", l, a.Lines())
+		}
 	}
 }
