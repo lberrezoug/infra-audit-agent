@@ -2,11 +2,14 @@ package collectors
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"io/fs"
 	"net/http"
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"agent/internal/collect"
 	"agent/internal/privacy"
@@ -276,5 +279,73 @@ func TestLaravelSearchBeyondItsBoundIsUnknown(t *testing.T) {
 	}
 	if err == nil {
 		t.Error("an incomplete search must be noted")
+	}
+}
+
+// slowProbe never answers for one site.
+type slowProbe struct {
+	probe.Fake
+	slow string
+}
+
+func (p slowProbe) Get(ctx context.Context, ip, host, path string) (probe.Response, error) {
+	if host == p.slow {
+		<-ctx.Done()
+		return probe.Response{}, ctx.Err()
+	}
+	return p.Fake.Get(ctx, ip, host, path)
+}
+
+func TestManySlowApplicationsDoNotUseTheTimeOfTheOthers(t *testing.T) {
+	defer func(d time.Duration) { appSiteBudget = d }(appSiteBudget)
+	appSiteBudget = 50 * time.Millisecond
+	d := appsDeps(t)
+	m := d.FS.(fstest.MapFS)
+	for i := range 40 {
+		app := fmt.Sprintf("var/www/vhosts/lab-php.test/laravel.lab-php.test/a%d/", i)
+		m[app+"artisan"] = &fstest.MapFile{}
+		m[app+"composer.json"] = &fstest.MapFile{Data: []byte(`{"require":{"laravel/framework":"^12.0"}}`)}
+	}
+	d.Probe = slowProbe{d.Probe.(probe.Fake), "laravel.lab-php.test"}
+	start := time.Now()
+	f, err := Apps{}.Collect(context.Background(), d)
+	if took := time.Since(start); took > time.Second {
+		t.Errorf("took %s", took)
+	}
+	if err == nil || !strings.Contains(err.Error(), "not enough time") {
+		t.Errorf("the limit must be said: %v", err)
+	}
+	for _, l := range f["laravel"].([]any) {
+		if ex := l.(map[string]any)["exposed_files"].([]any); ex != nil {
+			t.Errorf("not probed must stay unknown: %v", ex)
+		}
+	}
+	if ex := f["node"].([]any)[0].(map[string]any)["exposed_files"].([]any); len(ex) != 2 {
+		t.Errorf("the other site was not probed: %v", ex)
+	}
+}
+
+func TestAppsBudgetEndsTheSection(t *testing.T) {
+	defer func(d time.Duration) { appsBudget = d }(appsBudget)
+	appsBudget = 0
+	f, err := Apps{}.Collect(context.Background(), appsDeps(t))
+	if err == nil || f["node"].([]any)[0].(map[string]any)["exposed_files"].([]any) != nil {
+		t.Errorf("%v %v", f["node"], err)
+	}
+}
+
+func TestExposedFilesHideTheFolderNameOfACustomer(t *testing.T) {
+	d := appsDeps(t)
+	m := d.FS.(fstest.MapFS)
+	app := "var/www/vhosts/lab-php.test/laravel.lab-php.test/a@b.co/"
+	m[app+"artisan"] = &fstest.MapFile{}
+	m[app+"composer.json"] = &fstest.MapFile{Data: []byte(`{"require":{"laravel/framework":"^12.0"}}`)}
+	d.Probe.(probe.Fake).Responses["laravel.lab-php.test/a@b.co/artisan"] = probe.Response{Code: 200, Header: http.Header{}, Body: []byte("#!/usr/bin/env php\n<?php\n")}
+	f, _ := Apps{}.Collect(context.Background(), d)
+	if bad := privacy.Check(report.Document{Sections: map[string]report.Section{"apps": {Facts: f}}}); len(bad) > 0 {
+		t.Errorf("refused: %v", bad)
+	}
+	if b, _ := json.Marshal(f); !strings.Contains(string(b), `"(hidden)/artisan"`) {
+		t.Errorf("the finding is lost: %s", b)
 	}
 }

@@ -85,8 +85,11 @@ func (e *RefusedError) Is(target error) bool { return target == ErrRefused }
 // Other refusals (signature clock, firewall, upgrade) may pass later.
 func Definitive(err error) bool {
 	var r *RefusedError
-	return errors.As(err, &r) && (r.Status == 400 || r.Status == 413 || r.Status == 422)
+	return errors.Is(err, ErrTooLarge) || errors.As(err, &r) && (r.Status == 400 || r.Status == 413 || r.Status == 422)
 }
+
+// ErrTooLarge means the audit is over MaxBody: it can never be sent.
+var ErrTooLarge = errors.New("the audit is too large to be sent")
 
 // ErrRevoked means the platform no longer knows the key of this server: a
 // permanent agent removes itself.
@@ -147,7 +150,7 @@ func (c *Client) Send(ctx context.Context, doc []byte, keyID string, priv ed2551
 		return 0, err
 	}
 	if buf.Len() > MaxBody {
-		return 0, fmt.Errorf("the compressed audit is %d bytes, more than %d", buf.Len(), MaxBody)
+		return 0, fmt.Errorf("%w: %d bytes compressed, more than %d", ErrTooLarge, buf.Len(), MaxBody)
 	}
 	var r struct {
 		Run int `json:"run"`

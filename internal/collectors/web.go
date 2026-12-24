@@ -116,7 +116,7 @@ func site(ctx context.Context, d collect.Deps, dom string, usage map[string]stri
 		s["https_redirect"] = kv["Permanent SEO-safe 301 redirect from HTTP to HTTPS"] == "On"
 		ip = firstIP(kv["IP Address"])
 		if m := regexp.MustCompile(`--WWW-Root--: /var/www/vhosts/(\S+)`).FindSubmatch(out); m != nil {
-			s["www_root"] = string(m[1])
+			s["www_root"] = siteText("www_root", string(m[1]))
 		}
 	}
 	if b, err := fs.ReadFile(d.FS, "var/www/vhosts/system/"+dom+"/conf/nginx.conf"); err == nil {
@@ -135,7 +135,7 @@ func certificate(ctx context.Context, d collect.Deps, ip, dom string, now time.T
 		return map[string]any{"error": "unreachable"}
 	}
 	return map[string]any{
-		"issuer":      c.Issuer,
+		"issuer":      siteText("issuer", c.Issuer),
 		"self_signed": c.SelfSigned,
 		"expires":     c.NotAfter.Format("2006-01-02"),
 		"days_left":   int(c.NotAfter.Sub(now).Hours() / 24),

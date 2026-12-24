@@ -24,7 +24,7 @@ runs on it before allowing it.
   `infra-audit-agent uninstall`, which removes every file it wrote.
 - **No personal data, no secret.** E-mail addresses, logins, mail subjects, passwords, keys and
   tokens are never written. Before the file is written, a privacy filter checks every value; if
-  anything looks like personal data or a secret, the agent refuses to write the file and prints only
+  anything looks like personal data or a secret, the value is hidden (or the file refused) and the agent prints only
   where it was found, never the value.
 - **A fixed list of commands.** Only the commands of
   [`internal/runner/allowlist.go`](internal/runner/allowlist.go) can run: no shell, a time limit for
@@ -141,7 +141,7 @@ processor and duration. Each pass:
    monthly or on request. The audit is written in the outbox first.
 3. sends what waits in the outbox, oldest first, signed like a one-shot audit; a file is removed only
    once the platform acknowledges it. During a network cut audits wait 48 hours at most (20 files,
-   100 MB). An audit the platform refuses is removed.
+   100 MB). An audit the platform refuses, or too large to be sent, is removed.
 
 4. installs a newer release when the platform names one: the agent builds the GitHub addresses
    itself, checks the signature of the release's `SHA256SUMS` with the release key built into the

@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 	"testing/fstest"
+
+	"agent/internal/privacy"
 )
 
 func TestSystemFromLab(t *testing.T) {
@@ -41,6 +43,13 @@ func TestParseAptSimulation(t *testing.T) {
 func TestParseFailedUnits(t *testing.T) {
 	got := parseFailedUnits([]byte("nginx.service loaded failed failed A high performance web server\nfoo.timer loaded failed failed x\n"))
 	if len(got) != 2 || got[0] != "nginx.service" {
+		t.Fatalf("got %v", got)
+	}
+}
+
+func TestFailedUnitsOfAUserAreNotAnAddress(t *testing.T) {
+	got := parseFailedUnits([]byte("user@1000.service loaded failed failed x\nbackup@site.example.service loaded failed failed x\n"))
+	if len(got) != 2 || got[0] != "user@.service" || got[1] != "backup@.service" || privacy.Leaks("failed_units", got[0]) {
 		t.Fatalf("got %v", got)
 	}
 }

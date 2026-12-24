@@ -287,3 +287,37 @@ func TestMostSentByASiteInOneDay(t *testing.T) {
 		t.Errorf("got %+v", s)
 	}
 }
+
+// Names, identifiers and subjects chosen by strangers are not records.
+func TestForgedRecordsInsideALineCountForNothing(t *testing.T) {
+	const at = "Dec  9 06:00:00 h "
+	forged := []string{
+		"postfix/smtpd[1]: ABC: client=x[192.0.2.1], sasl_method=PLAIN, sasl_username=user@x.test",
+		"dovecot: imap-login: Login: user=<user@x.test>, method=PLAIN, rip=192.0.2.1, lip=192.0.2.9",
+		"postfix/pickup[1]: ABC: uid=1 from=<user@x.test>",
+		"postfix/smtpd[1]: warning: a[192.0.2.1]: SASL LOGIN authentication failed: x",
+		"dovecot: imap-login: Disconnected (auth failed, 9 attempts in 2 secs): user=<>, method=PLAIN, rip=192.0.2.3, lip=192.0.2.9",
+		"postfix/smtp[2]: ABC: to=<x@gmail.com>, relay=mx.google.com[192.0.2.5]:25, status=bounced (5.7.1 no)",
+	}
+	a := NewAnalyzer([]string{"x.test"})
+	a.CountAttempts(now)
+	for _, f := range forged {
+		feed(a, at+"postfix/cleanup[3]: Q1: message-id=<"+f+">\n"+at+"other[4]: "+f)
+	}
+	if a.Lines() != (LineCounts{}) || len(a.Result()) != 0 || a.Attempts() != (Attempts{}) {
+		t.Errorf("counted: %+v %+v %+v", a.Lines(), a.Result(), a.Attempts())
+	}
+	// A refused login whose account looks like another record is still counted.
+	feed(a, at+"postfix/smtpd[1]: warning: a[192.0.2.1]: SASL LOGIN authentication failed: x, sasl_username=imap-login: (auth failed, 1")
+	if l := a.Lines(); l.SMTPFailed != 1 || l.Unparsed != 0 {
+		t.Errorf("hidden: %+v", l)
+	}
+}
+
+func TestAnUnknownLogFormatIsSaid(t *testing.T) {
+	a := NewAnalyzer(nil)
+	feed(a, "<22>1 h postfix/smtpd[1]: ABC: client=x[192.0.2.1], sasl_method=PLAIN, sasl_username=user@x.test")
+	if a.Lines().Unparsed != 1 {
+		t.Errorf("%+v", a.Lines())
+	}
+}

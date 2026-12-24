@@ -153,7 +153,7 @@ func remote(args []string, stdout, stderr io.Writer, env remoteEnv) int {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 		run, err = client.Send(ctx, doc, enr.KeyID, priv)
 		cancel()
-		if err == nil || errors.Is(err, upload.ErrRefused) || attempt == 3 {
+		if err == nil || errors.Is(err, upload.ErrRefused) || upload.Definitive(err) || attempt == 3 {
 			break
 		}
 		time.Sleep(time.Duration(attempt) * 10 * time.Second)

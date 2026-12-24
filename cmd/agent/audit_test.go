@@ -6,11 +6,13 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
 
 	"agent/internal/collect"
+	"agent/internal/inventory"
 	"agent/internal/report"
 	"agent/internal/runner"
 )
@@ -87,19 +89,72 @@ func (leakyCollector) Collect(context.Context, collect.Deps) (map[string]any, er
 	return map[string]any{"owner": "someone@example.com"}, nil
 }
 
-func TestAuditRefusesToWriteTrappedDocument(t *testing.T) {
+// One value chosen by a hosted site never costs the audit of the server.
+func TestAuditHidesARefusedValueAndKeepsTheRest(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "audit.json")
 	env := testEnv()
 	env.Collectors = append(env.Collectors, leakyCollector{})
 	var so, se bytes.Buffer
+	if code := audit([]string{"--out", out}, &so, &se, env); code != 0 {
+		t.Fatalf("exit %d: %s", code, se.String())
+	}
+	b, _ := os.ReadFile(out)
+	var doc report.Document
+	if err := json.Unmarshal(b, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if s := doc.Sections["leaky"]; s.Facts["owner"] != "(hidden)" || len(s.Notes) != 1 || doc.Sections["one"].Facts["ok"] != true {
+		t.Errorf("sections: %+v", doc.Sections)
+	}
+	if bytes.Contains(b, []byte("someone@")) {
+		t.Error("the value was written")
+	}
+	if !bytes.Contains(se.Bytes(), []byte("sections.leaky.facts.owner")) || bytes.Contains(se.Bytes(), []byte("someone@")) {
+		t.Errorf("stderr must name the path but not the value: %s", se.String())
+	}
+}
+
+// What cannot be hidden is still refused.
+func TestAuditRefusesToWriteTrappedDocument(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "audit.json")
+	env := testEnv()
+	env.FS = fstest.MapFS{"etc/os-release": {Data: []byte("ID=debian\nPRETTY_NAME=\"someone@example.com\"\n")}}
+	env.Modules = []collect.Module{{Name: "system", Collectors: env.Collectors, Applies: func(inventory.Inventory) (bool, string) { return true, "" }}}
+	var so, se bytes.Buffer
 	if code := audit([]string{"--out", out}, &so, &se, env); code != 3 {
-		t.Fatalf("exit %d", code)
+		t.Fatalf("exit %d: %s", code, se.String())
 	}
 	if _, err := os.Stat(out); !os.IsNotExist(err) {
 		t.Fatal("output file must not exist")
 	}
-	if !bytes.Contains(se.Bytes(), []byte("sections.leaky.facts.owner")) || bytes.Contains(se.Bytes(), []byte("someone@")) {
-		t.Fatalf("stderr must name the path but not the value: %s", se.String())
+	if bytes.Contains(se.Bytes(), []byte("someone@")) {
+		t.Fatalf("stderr must not hold the value: %s", se.String())
+	}
+}
+
+type hugeCollector struct{}
+
+func (hugeCollector) Name() string             { return "huge" }
+func (hugeCollector) Applies(collect.Env) bool { return true }
+func (hugeCollector) Collect(context.Context, collect.Deps) (map[string]any, error) {
+	return map[string]any{"names": strings.Repeat("a", report.MaxBytes)}, nil
+}
+
+func TestAuditTooLargeKeepsTheOtherSections(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "audit.json")
+	env := testEnv()
+	env.Collectors = append(env.Collectors, hugeCollector{})
+	var so, se bytes.Buffer
+	if code := audit([]string{"--out", out}, &so, &se, env); code != 0 {
+		t.Fatalf("exit %d: %s", code, se.String())
+	}
+	var doc report.Document
+	b, _ := os.ReadFile(out)
+	if err := json.Unmarshal(b, &doc); err != nil || len(b) > report.MaxBytes {
+		t.Fatalf("%d bytes, %v", len(b), err)
+	}
+	if doc.Sections["huge"].Status != report.StatusUnknown || doc.Sections["one"].Status != report.StatusOK {
+		t.Errorf("%+v", doc.Sections)
 	}
 }
 

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -121,6 +120,10 @@ func audit(args []string, stdout, stderr io.Writer, env auditEnv) int {
 		select {} // the watchdog is removing the file and ending the process
 	}
 	doc, err = privacy.MaskHosts(doc)
+	var hidden []string
+	if err == nil {
+		doc, hidden, err = privacy.Redact(doc)
+	}
 	if err != nil {
 		discard(f, *out, stderr)
 		fmt.Fprintln(stderr, "cannot write output file: the document cannot be encoded")
@@ -134,9 +137,19 @@ func audit(args []string, stdout, stderr io.Writer, env auditEnv) int {
 		return 3
 	}
 	fmt.Fprintln(stdout, "ok")
-	enc := json.NewEncoder(f)
-	enc.SetIndent("", "  ")
-	if err := enc.Encode(doc); err != nil {
+	if len(hidden) > 0 {
+		fmt.Fprintf(stderr, "%d values hidden, they looked like personal data or secrets: %s\n", len(hidden), strings.Join(hidden[:min(len(hidden), 20)], ", "))
+	}
+	b, cut, err := report.Fit(doc, report.MaxBytes, report.MaxContainers)
+	if err != nil {
+		discard(f, *out, stderr)
+		fmt.Fprintln(stderr, "cannot write output file: the document cannot be encoded")
+		return 1
+	}
+	if len(cut) > 0 {
+		fmt.Fprintf(stderr, "the audit was too large, left out: %s\n", strings.Join(cut[:min(len(cut), 20)], ", "))
+	}
+	if _, err := f.Write(b); err != nil {
 		discard(f, *out, stderr)
 		fmt.Fprintf(stderr, "cannot write output file: %v\n", err)
 		return 1

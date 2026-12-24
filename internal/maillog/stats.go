@@ -71,14 +71,20 @@ func (c *LineCounts) add(o LineCounts) {
 }
 
 var (
-	smtpdAuthRe = regexp.MustCompile(`postfix[^ :]*/smtpd\[\d+\]: (\w+): client=[^ ]*\[([0-9A-Fa-f:.]+)\](?::\d+)?, sasl_method=[^,]*, sasl_username=([^ ,]+)`)
-	pickupRe    = regexp.MustCompile(`postfix[^ :]*/pickup\[\d+\]: (\w+): uid=\d+ from=<([^>]*)>`)
-	deliveryRe  = regexp.MustCompile(`postfix[^ :]*/smtp\[\d+\]: (\w+): to=<[^>]*>,.*? relay=([^,\[ ]+)[^,]*,.* status=(?:deferred|bounced) \((.*)\)`)
-	smtpFailRe  = regexp.MustCompile(`postfix[^ :]*/smtpd\[\d+\]: warning: [^ ]*\[([0-9A-Fa-f:.]+)\](?::\d+)?: SASL [\w-]+ authentication failed`)
-	imapFailRe  = regexp.MustCompile(`dovecot(?:\[\d+\])?: (?:imap|pop3|managesieve|submission)-login: [^<]*\(auth failed, (\d{1,6}) attempts[^<]*user=<.*>, (?:method=[\w-]+, )?rip=([0-9A-Fa-f:.]+), lip=`)
-	removedRe   = regexp.MustCompile(`postfix[^ :]*/qmgr\[\d+\]: (\w+): removed$`)
-	dovecotRe   = regexp.MustCompile(`dovecot(?:\[\d+\])?: (?:imap|pop3)-login: (?:Login|Logged in): user=<([^>]+)>.*?\brip=([0-9A-Fa-f:.]+)`)
-	policyRe    = regexp.MustCompile(`\b([45])\.7\.(\d{1,3})\b`)
+	// Each pattern reads what one program wrote, from the first character: the
+	// text of a line holds names, subjects and addresses chosen by strangers.
+	smtpdAuthRe = regexp.MustCompile(`^(\w+): client=[^ ]*\[([0-9A-Fa-f:.]+)\](?::\d+)?, sasl_method=[^,]*, sasl_username=([^ ,]+)`)
+	pickupRe    = regexp.MustCompile(`^(\w+): uid=\d+ from=<([^>]*)>`)
+	deliveryRe  = regexp.MustCompile(`^(\w+): to=<[^>]*>,.*? relay=([^,\[ ]+)[^,]*,.* status=(?:deferred|bounced) \((.*)\)`)
+	smtpFailRe  = regexp.MustCompile(`^warning: [^ ]*\[([0-9A-Fa-f:.]+)\](?::\d+)?: SASL [\w-]+ authentication failed`)
+	imapFailRe  = regexp.MustCompile(`^(?:imap|pop3|managesieve|submission)-login: [^<]*\(auth failed, (\d{1,6}) attempts[^<]*user=<.*>, (?:method=[\w-]+, )?rip=([0-9A-Fa-f:.]+), lip=`)
+	removedRe   = regexp.MustCompile(`^(\w+): removed$`)
+	dovecotRe   = regexp.MustCompile(`^(?:imap|pop3)-login: (?:Login|Logged in): user=<([^>]+)>.*?\brip=([0-9A-Fa-f:.]+)`)
+	smtpdUserRe = regexp.MustCompile(`^\w+: client=.*sasl_username=`)
+	programRe   = regexp.MustCompile(`^(postfix[^ :\[]*/(smtpd|pickup|smtp|qmgr)|(dovecot))(?:\[\d+\])?: `)
+	// Words of the lines read here, to tell a log format the agent does not know.
+	knownWordsRe = regexp.MustCompile(`sasl_username=|/pickup\[|-login: (Login|Logged in|Disconnected)|SASL \S+ authentication failed`)
+	policyRe     = regexp.MustCompile(`\b([45])\.7\.(\d{1,3})\b`)
 )
 
 type set map[uint64]struct{}
@@ -305,27 +311,28 @@ func (a *Analyzer) add(l Line) {
 	if st == nil {
 		return
 	}
+	program, text, ok := message(l.Text)
+	if !ok {
+		if knownWordsRe.MatchString(l.Text) {
+			st.lines.Unparsed++
+		}
+		return
+	}
 	switch {
 	// Before the accepted logins: a refused one names its account the same way.
-	case strings.Contains(l.Text, "]: SASL ") && strings.Contains(l.Text, " authentication failed") && !strings.Contains(l.Text, "-login: "):
-		m := smtpFailRe.FindStringSubmatch(l.Text)
+	case program == "smtpd" && strings.HasPrefix(text, "warning: "):
+		if !strings.Contains(text, "]: SASL ") || !strings.Contains(text, " authentication failed") {
+			return
+		}
+		m := smtpFailRe.FindStringSubmatch(text)
 		if m == nil {
 			st.lines.Unparsed++
 			return
 		}
 		st.lines.SMTPFailed++
 		a.refused(st, 1, m[1], l.Time)
-	case strings.Contains(l.Text, "-login: ") && strings.Contains(l.Text, "(auth failed, "):
-		m := imapFailRe.FindStringSubmatch(l.Text)
-		if m == nil {
-			st.lines.Unparsed++
-			return
-		}
-		n, _ := strconv.Atoi(m[1]) // digits only
-		st.lines.IMAPFailed += n
-		a.refused(st, n, m[2], l.Time)
-	case strings.Contains(l.Text, "sasl_username="):
-		m := smtpdAuthRe.FindStringSubmatch(l.Text)
+	case program == "smtpd" && smtpdUserRe.MatchString(text):
+		m := smtpdAuthRe.FindStringSubmatch(text)
 		if m == nil {
 			st.lines.Unparsed++
 			return
@@ -340,8 +347,25 @@ func (a *Analyzer) add(l Line) {
 			acc.sent[day]++
 			d.sentDay[day]++
 		}
-	case strings.Contains(l.Text, "/pickup["):
-		m := pickupRe.FindStringSubmatch(l.Text)
+	case program == "dovecot" && strings.Contains(text, "-login: ") && strings.Contains(text, "(auth failed, "):
+		m := imapFailRe.FindStringSubmatch(text)
+		if m == nil {
+			st.lines.Unparsed++
+			return
+		}
+		n, _ := strconv.Atoi(m[1]) // digits only
+		st.lines.IMAPFailed += n
+		a.refused(st, n, m[2], l.Time)
+	case program == "dovecot" && (strings.Contains(text, "-login: Login: ") || strings.Contains(text, "-login: Logged in: ")):
+		m := dovecotRe.FindStringSubmatch(text)
+		if m == nil {
+			st.lines.Unparsed++
+			return
+		}
+		st.lines.IMAPLogin++
+		a.login(st.dom(a.domainOf(m[1])).imap, m[1], m[2], l.Time)
+	case program == "pickup":
+		m := pickupRe.FindStringSubmatch(text)
 		if m == nil {
 			st.lines.Unparsed++
 			return
@@ -355,20 +379,12 @@ func (a *Analyzer) add(l Line) {
 			d.sentDay[l.Time.Unix()/86400]++
 			d.localDay[l.Time.Unix()/86400]++
 		}
-	case strings.Contains(l.Text, "-login: Login: ") || strings.Contains(l.Text, "-login: Logged in: "):
-		m := dovecotRe.FindStringSubmatch(l.Text)
-		if m == nil {
-			st.lines.Unparsed++
-			return
-		}
-		st.lines.IMAPLogin++
-		a.login(st.dom(a.domainOf(m[1])).imap, m[1], m[2], l.Time)
-	case strings.HasSuffix(l.Text, ": removed"):
-		if m := removedRe.FindStringSubmatch(l.Text); m != nil {
+	case program == "qmgr":
+		if m := removedRe.FindStringSubmatch(text); m != nil {
 			delete(a.queue, m[1])
 		}
-	case strings.Contains(l.Text, "status=deferred") || strings.Contains(l.Text, "status=bounced"):
-		m := deliveryRe.FindStringSubmatch(l.Text)
+	case program == "smtp":
+		m := deliveryRe.FindStringSubmatch(text)
 		if m == nil {
 			return
 		}
@@ -389,6 +405,37 @@ func (a *Analyzer) add(l Line) {
 		}
 		st.dom(name).rejects[code]++
 	}
+}
+
+// message reads the start of a syslog line, written by the system: time, host
+// and program. It returns the short name of a program of the mail system and
+// what it wrote; program is "" for any other one, and ok is false when the line
+// does not start this way.
+func message(line string) (program, text string, ok bool) {
+	rest := ""
+	if first, after, found := strings.Cut(line, " "); found {
+		if _, err := time.Parse(time.RFC3339Nano, first); err == nil {
+			rest = after
+		}
+	}
+	if rest == "" {
+		if len(line) < 17 || line[15] != ' ' {
+			return "", "", false
+		}
+		if _, err := time.Parse(time.Stamp, line[:15]); err != nil {
+			return "", "", false
+		}
+		rest = line[16:]
+	}
+	_, rest, ok = strings.Cut(rest, " ") // the host
+	if !ok {
+		return "", "", false
+	}
+	m := programRe.FindStringSubmatch(rest)
+	if m == nil {
+		return "", "", true
+	}
+	return m[2] + m[3], rest[len(m[0]):], true
 }
 
 func hasSuffix(host string, sfx ...string) bool {

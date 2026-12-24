@@ -53,7 +53,7 @@ func sieveTokens(s string) (toks []sieveToken, ok bool) {
 			i += len("text:") + n
 		case isSieveWordByte(c):
 			j := i
-			for j < len(s) && isSieveWordByte(s[j]) {
+			for j < len(s) && isSieveWordByte(s[j]) && (j == i || s[j] != ':') { // ":" starts a tag: "redirect:copy" is two words
 				j++
 			}
 			toks = append(toks, sieveToken{text: s[i:j]})

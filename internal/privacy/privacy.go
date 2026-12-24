@@ -160,21 +160,94 @@ var (
 	hostDigitRe = regexp.MustCompile(`\d+`)
 )
 
+// Hidden stands for a value that must not leave the server.
+const Hidden = "(hidden)"
+
+const hiddenNote = "some values were hidden: they looked like personal data or a secret"
+
+// Redact hides every value of the sections that Check would refuse and
+// returns their paths: a name chosen by one hosted site, or a single odd
+// value, never costs the audit of the whole server. An entry whose name is
+// itself the problem is left out. Check stays the final filter.
+func Redact(doc report.Document) (report.Document, []string, error) {
+	var hidden []string
+	sections := make(map[string]report.Section, len(doc.Sections))
+	for name, s := range doc.Sections {
+		facts, err := plainFacts(s)
+		if err != nil {
+			return doc, nil, err
+		}
+		before := len(hidden)
+		redact("sections."+name+".facts", "", facts, &hidden)
+		notes := make([]string, 0, len(s.Notes)+1)
+		for _, n := range s.Notes {
+			if leaks("", n) {
+				hidden = append(hidden, "sections."+name+".notes")
+				n = Hidden
+			}
+			notes = append(notes, n)
+		}
+		if len(hidden) > before {
+			notes = append(notes, hiddenNote)
+		}
+		s.Facts, s.Notes = facts, notes
+		sections[name] = s
+	}
+	doc.Sections = sections
+	sort.Strings(hidden)
+	return doc, hidden, nil
+}
+
+func redact(path, key string, v any, hidden *[]string) any {
+	switch t := v.(type) {
+	case map[string]any:
+		for k, child := range t {
+			if leaks("", k) {
+				*hidden = append(*hidden, path+".<name>")
+				delete(t, k)
+			} else if str, ok := child.(string); ok && str != "" && secretKeyRe.MatchString(k) {
+				*hidden = append(*hidden, path+"."+k)
+				delete(t, k)
+			} else {
+				t[k] = redact(path+"."+k, k, child, hidden)
+			}
+		}
+	case []any:
+		for i, child := range t {
+			t[i] = redact(fmt.Sprintf("%s[%d]", path, i), key, child, hidden)
+		}
+	case string:
+		if leaks(key, t) {
+			*hidden = append(*hidden, path)
+			return Hidden
+		}
+	}
+	return v
+}
+
+// plainFacts returns the facts as they are written in JSON.
+func plainFacts(s report.Section) (map[string]any, error) {
+	b, err := json.Marshal(s.Facts)
+	if err != nil {
+		return nil, err
+	}
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.UseNumber() // numbers are written back exactly as they were
+	var facts map[string]any
+	if err := dec.Decode(&facts); err != nil {
+		return nil, err
+	}
+	return facts, nil
+}
+
 // MaskHosts replaces an address inside a host name ("x.192-0-2-1.plesk.page",
-// the form Plesk and many providers give to servers) by "x-x-x-x". Without
-// this, one such site would make Check refuse the whole audit. Bare addresses
-// and every other leak are left in place for Check to refuse.
+// the form Plesk and many providers give to servers) by "x-x-x-x", so that the
+// site keeps a name. Every other leak is left in place for Redact.
 func MaskHosts(doc report.Document) (report.Document, error) {
 	sections := make(map[string]report.Section, len(doc.Sections))
 	for name, s := range doc.Sections {
-		b, err := json.Marshal(s.Facts)
+		facts, err := plainFacts(s)
 		if err != nil {
-			return doc, err
-		}
-		dec := json.NewDecoder(bytes.NewReader(b))
-		dec.UseNumber() // numbers are written back exactly as they were
-		var facts map[string]any
-		if err := dec.Decode(&facts); err != nil {
 			return doc, err
 		}
 		for k, v := range facts {

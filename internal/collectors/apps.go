@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"agent/internal/collect"
 	"agent/internal/deps"
@@ -35,6 +36,8 @@ func (Apps) Collect(ctx context.Context, d collect.Deps) (map[string]any, error)
 	if domains == nil {
 		notes = append(notes, "hosted domains could not be listed")
 	}
+	probes := newAppProbes(ctx)
+	defer probes.end()
 	laravel := []any{}
 	apps, ok := findLaravel(ctx, d.FS)
 	for _, app := range apps {
@@ -58,7 +61,7 @@ func (Apps) Collect(ctx context.Context, d collect.Deps) (map[string]any, error)
 			site := sites[dom]
 			if root := site.root; root == app || root == app+"/public" {
 				l["domain"], l["public_root_ok"] = dom, root == app+"/public"
-				l["exposed_files"] = exposed(ctx, d, site, dom, exposure.Laravel)
+				l["exposed_files"] = probes.exposed(d, site, dom, exposure.Laravel)
 				matched = true
 			}
 		}
@@ -66,7 +69,7 @@ func (Apps) Collect(ctx context.Context, d collect.Deps) (map[string]any, error)
 		// reachable under that path: its files are probed there.
 		if dom, sub := servedUnder(sites, app); !matched && dom != "" {
 			l["domain"], l["public_root_ok"], l["web_path"] = dom, false, siteText("path", sub)
-			l["exposed_files"] = exposed(ctx, d, sites[dom], dom, exposure.Under(sub, exposure.Laravel))
+			l["exposed_files"] = probes.exposed(d, sites[dom], dom, exposure.Under(sub, exposure.Laravel))
 		}
 		laravel = append(laravel, l)
 	}
@@ -92,11 +95,14 @@ func (Apps) Collect(ctx context.Context, d collect.Deps) (map[string]any, error)
 			n["version"], n["mode"], n["enabled"] = kv["Version"], kv["Mode"], kv["Node.js"] == "enabled"
 			n["doc_root_is_app_root"] = kv["Document root"] != "" && kv["Document root"] == kv["Application root"]
 			n["deps"] = nodeDeps(d, sites[fl[0]].root, kv["Document root"], kv["Application root"])
-			n["exposed_files"] = exposed(ctx, d, sites[fl[0]], fl[0], exposure.Node(kv["Startup file"]))
+			n["exposed_files"] = probes.exposed(d, sites[fl[0]], fl[0], exposure.Node(kv["Startup file"]))
 		}
 		node = append(node, n)
 	}
 	f["node"] = node
+	if probes.cut {
+		notes = append(notes, "some applications were not looked at from the outside: not enough time") // their exposed_files are unknown
+	}
 	return f, collect.Partial(notes...)
 }
 
@@ -250,6 +256,41 @@ func readEnv(b []byte) map[string]string {
 	return out
 }
 
+// Time given to the probes of the applications: a customer can create any
+// number of them, and the sections that follow need their share of the audit.
+var (
+	appsBudget    = 5 * time.Minute
+	appSiteBudget = siteBudget // for all the applications of one site
+)
+
+type appProbes struct {
+	ctx  context.Context
+	end  context.CancelFunc
+	used map[string]time.Duration
+	cut  bool // an application was left out
+}
+
+func newAppProbes(ctx context.Context) *appProbes {
+	ctx, end := context.WithTimeout(ctx, appsBudget)
+	return &appProbes{ctx: ctx, end: end, used: map[string]time.Duration{}}
+}
+
+// exposed probes within the time left for the site; nil means unknown.
+func (p *appProbes) exposed(d collect.Deps, site hostedSite, dom string, checks []exposure.Check) []any {
+	left := appSiteBudget - p.used[dom]
+	if left <= 0 || p.ctx.Err() != nil {
+		p.cut = true
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(p.ctx, left)
+	defer cancel()
+	start := time.Now()
+	out := exposed(ctx, d, site, dom, checks)
+	p.used[dom] += time.Since(start)
+	p.cut = p.cut || ctx.Err() != nil
+	return out
+}
+
 // exposed lists the sensitive files the site hands out, recognised by their
 // content (a 200 alone proves nothing on a site that answers everything).
 // It returns nil (unknown) when the site cannot be probed.
@@ -265,6 +306,10 @@ func exposed(ctx context.Context, d collect.Deps, site hostedSite, dom string, c
 	}
 	out := []any{}
 	for _, f := range files {
+		// The address holds folder names chosen by the customer.
+		if siteText("exposed_files", f) != f {
+			f = siteText("exposed_files", hiddenText+"/"+path.Base(f))
+		}
 		out = append(out, f)
 	}
 	return out

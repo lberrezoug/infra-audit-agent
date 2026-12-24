@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/ed25519"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -159,5 +160,19 @@ func TestHeartbeatAnswersAndRefusals(t *testing.T) {
 	status = 503
 	if _, err := c.Heartbeat(context.Background(), nil, "k", priv); err == nil || errors.Is(err, ErrRefused) {
 		t.Fatalf("503: %v", err)
+	}
+}
+
+func TestAnAuditTooLargeIsNeverSentAgain(t *testing.T) {
+	c, err := New("https://platform.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := make([]byte, MaxBody+1<<20)
+	if _, err := rand.Read(doc); err != nil { // does not compress
+		t.Fatal(err)
+	}
+	if _, err := c.Send(context.Background(), doc, "srv-1", nil); !errors.Is(err, ErrTooLarge) || !Definitive(err) {
+		t.Errorf("got %v", err)
 	}
 }

@@ -175,3 +175,12 @@ func TestPoolWithoutDomainDoesNotExportUser(t *testing.T) {
 		t.Errorf("user exported: %s", b)
 	}
 }
+
+func TestCertificateIssuerChosenByASiteIsHidden(t *testing.T) {
+	for issuer, want := range map[string]string{"admin@example.com": hiddenText, "192.0.2.10": hiddenText, "Let's Encrypt": "Let's Encrypt"} {
+		d := collect.Deps{Probe: probe.Fake{Certs: map[string]probe.Cert{"a.test": {Issuer: issuer}}}}
+		if got := certificate(context.Background(), d, "127.0.0.1", "a.test", time.Now())["issuer"]; got != want {
+			t.Errorf("%s: %v", issuer, got)
+		}
+	}
+}

@@ -172,3 +172,25 @@ func TestMaskHostsLeavesRealLeaksToCheck(t *testing.T) {
 		}
 	}
 }
+
+func TestRedactHidesOnlyWhatCheckRefuses(t *testing.T) {
+	d, hidden, err := Redact(report.Document{Sections: map[string]report.Section{
+		"web":  {Facts: map[string]any{"issuer": "a@b.com", "list": []any{"ok", "192.0.2.10"}, "api_key": "abc", "a@b.com": 1, "days": 12}, Notes: []string{"see a@b.com"}},
+		"good": {Facts: map[string]any{"n": 1.5}},
+	}})
+	if err != nil || len(Check(d)) != 0 || len(hidden) != 5 {
+		t.Fatalf("hidden %v, left %v, %v", hidden, Check(d), err)
+	}
+	for _, p := range hidden {
+		if strings.Contains(p, "@") {
+			t.Errorf("a path holds the value: %s", p)
+		}
+	}
+	b, _ := json.Marshal(d.Sections["web"].Facts)
+	if string(b) != `{"days":12,"issuer":"(hidden)","list":["ok","(hidden)"]}` {
+		t.Errorf("%s", b)
+	}
+	if len(d.Sections["good"].Notes) != 0 || len(d.Sections["web"].Notes) != 2 {
+		t.Errorf("notes: %+v", d.Sections)
+	}
+}

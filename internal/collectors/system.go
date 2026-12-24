@@ -152,7 +152,13 @@ func parseFailedUnits(b []byte) []string {
 	var out []string
 	for _, l := range strings.Split(string(b), "\n") {
 		if fl := strings.Fields(l); len(fl) > 0 && strings.Contains(fl[0], ".") {
-			out = append(out, fl[0])
+			// "user@1000.service" is one use of the template "user@.service"; with its
+			// name it reads like an e-mail address.
+			name := fl[0]
+			if at, dot := strings.IndexByte(name, '@'), strings.LastIndexByte(name, '.'); at >= 0 && dot > at {
+				name = name[:at+1] + name[dot:]
+			}
+			out = append(out, siteText("unit", name))
 		}
 	}
 	return out

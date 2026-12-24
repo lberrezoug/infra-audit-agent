@@ -14,7 +14,7 @@ import (
 // hiddenText replaces a string that hosted sites control (a folder name, a
 // site address) when the privacy filter would refuse it: one value is
 // hidden instead of the whole document being refused.
-const hiddenText = "(hidden)"
+const hiddenText = privacy.Hidden
 
 // siteText returns s, or hiddenText when the privacy filter would refuse it.
 func siteText(key, s string) string {

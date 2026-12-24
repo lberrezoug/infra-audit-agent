@@ -241,7 +241,7 @@ func flush(stdout, stderr io.Writer, client *upload.Client, cfg permanent.Config
 		case errors.Is(err, upload.ErrRevoked):
 			return err
 		case upload.Definitive(err):
-			fmt.Fprintf(stderr, "audit of %s refused by the platform, removed: %v\n", stamp(it.Created), err)
+			fmt.Fprintf(stderr, "audit of %s cannot be accepted by the platform, removed: %v\n", stamp(it.Created), err)
 		case err != nil:
 			fmt.Fprintf(stderr, "sending failed, kept for the next pass: %v\n", err)
 			return nil

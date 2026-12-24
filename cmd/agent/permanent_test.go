@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"io"
@@ -368,5 +369,26 @@ func TestAFailedUpdateWaitsBeforeTheNextTry(t *testing.T) {
 	tick(&out, &errb, perm)
 	if tries != 2 {
 		t.Fatalf("%d tries after the hour", tries)
+	}
+}
+
+func TestFlushDropsAnAuditTooLargeAndSendsTheNext(t *testing.T) {
+	perm, f, _, now, _ := installed(t)
+	big := make([]byte, upload.MaxBody+1<<20)
+	if _, err := rand.Read(big); err != nil {
+		t.Fatal(err)
+	}
+	box := perm.Paths.Outbox()
+	for i, doc := range [][]byte{big, []byte(`{"ok":true}`)} {
+		if _, err := box.Put(doc, now.Add(time.Duration(i)*time.Minute), false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sent := f.audits
+	var out, errb bytes.Buffer
+	*now = now.Add(16 * time.Minute)
+	tick(&out, &errb, perm)
+	if items, _ := box.List(); len(items) != 0 || f.audits != sent+1 {
+		t.Fatalf("waiting %v, sent %d: %s", items, f.audits-sent, errb.String())
 	}
 }
