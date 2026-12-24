@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"agent/internal/collect"
+	"agent/internal/inventory"
 	"agent/internal/privacy"
 	"agent/internal/safefs"
 	"agent/internal/scan"
@@ -61,7 +62,7 @@ func (c Integrity) Collect(ctx context.Context, d collect.Deps) (map[string]any,
 			d.Detail(fmt.Sprintf("website files: %d/%d sites read, %d files, %.1f GB, %s", done, total, files, float64(bytes)/(1<<30), time.Since(start).Round(time.Second)))
 		}
 	}
-	r := scan.Sites(sctx, d.FS, now(), lim)
+	r := siteFiles(sctx, d, now(), lim)
 	cancel()
 	ws := map[string]any{"status": string(r.Status), "files_scanned": r.FilesScanned, "bytes_read": r.BytesRead}
 	if r.NotScanned > 0 {
@@ -80,6 +81,23 @@ func (c Integrity) Collect(ctx context.Context, d collect.Deps) (map[string]any,
 	}
 	f["webshells"] = ws
 	return f, nil
+}
+
+// siteFiles scans the folders of Plesk or, without a control panel, those named
+// in the settings of nginx and Apache.
+func siteFiles(ctx context.Context, d collect.Deps, now time.Time, l scan.Limits) scan.Result {
+	if hasPlesk(d) || inventory.OtherPanelOn(d.FS) {
+		return scan.Sites(ctx, d.FS, now, l)
+	}
+	folders, ok := siteFolders(d.FS)
+	if len(folders) == 0 && ok {
+		return scan.Result{Status: scan.StatusNoSite}
+	}
+	r := scan.Folders(ctx, d.FS, now, l, folders)
+	if !ok && r.Status == scan.StatusOK {
+		r.Status = scan.StatusMissing // what was found stays, "nothing found" is not certain
+	}
+	return r
 }
 
 // Late makes the collector run after all the others (collect.Run).

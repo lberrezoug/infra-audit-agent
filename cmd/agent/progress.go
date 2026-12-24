@@ -28,6 +28,10 @@ var labels = map[string]string{
 	"apps":      "Laravel and Node.js applications",
 	"exposure":  "what the Internet sees of the websites",
 	"wordpress": "WordPress sites",
+	"software":  "installed packages and their versions",
+	"dns":       "DNS zones",
+	"ha":        "high availability",
+	"logs":      "error logs (counters only)",
 }
 
 // stepLog prints one line per step: the time, what is read, then how it

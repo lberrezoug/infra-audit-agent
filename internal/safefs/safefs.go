@@ -15,7 +15,9 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"path"
 	"strings"
+	"syscall"
 )
 
 var (
@@ -55,6 +57,58 @@ func IsRealDir(fsys fs.FS, name string) bool {
 	}
 	info, err := fs.Lstat(fsys, name)
 	return err == nil && info.IsDir()
+}
+
+// Resolve follows the links of a path set by the administrator of the server
+// (the folder of a website, often a link to its latest release) and returns
+// the real path, below the root of fsys. What is inside is then read without
+// following any link. A link made by another account than root may only lead
+// inside the folder that holds it: the owner of a website cannot point the
+// audit, which runs as root, to someone else's files.
+func Resolve(fsys fs.FS, name string) (string, error) {
+	todo := strings.Split(path.Clean(name), "/")
+	done := ""
+	var within []string
+	for hops := 0; len(todo) > 0; {
+		part := todo[0]
+		todo = todo[1:]
+		switch part {
+		case "", ".":
+			continue
+		case "..":
+			done = strings.TrimPrefix(path.Dir("/"+done), "/")
+			continue
+		}
+		next := path.Join(done, part)
+		info, err := fs.Lstat(fsys, next)
+		if err != nil {
+			return "", err
+		}
+		if info.Mode()&fs.ModeSymlink == 0 {
+			done = next
+			continue
+		}
+		if hops++; hops > 16 {
+			return "", ErrUnsafe
+		}
+		target, err := fs.ReadLink(fsys, next)
+		if err != nil {
+			return "", err
+		}
+		if st, ok := info.Sys().(*syscall.Stat_t); !ok || st.Uid != 0 {
+			within = append(within, done)
+		}
+		if strings.HasPrefix(target, "/") {
+			done = ""
+		}
+		todo = append(strings.Split(target, "/"), todo...)
+	}
+	for _, dir := range within {
+		if dir != "" && done != dir && !strings.HasPrefix(done, dir+"/") {
+			return "", ErrUnsafe
+		}
+	}
+	return done, nil
 }
 
 func noLinks(fsys fs.FS, name string) error {

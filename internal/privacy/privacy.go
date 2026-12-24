@@ -14,13 +14,14 @@ import (
 )
 
 var (
-	emailRe     = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}`)
-	dottedRe    = regexp.MustCompile(`(?:^|[^0-9])(\d{1,3}(?:\.\d{1,3}){3})(/\d{1,3})?`)
-	dashedRe    = regexp.MustCompile(`(?:^|[^0-9])(\d{1,3}(?:-\d{1,3}){3})(?:$|[^0-9])`)
-	ipv6Re      = regexp.MustCompile(`[0-9A-Fa-f:]*:[0-9A-Fa-f]*:[0-9A-Fa-f:.]*(/\d{1,3})?`)
-	privateKey  = regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----`)
-	secretKeyRe = regexp.MustCompile(`(?i)(password|passwd|secret|token|api_?key|key_id|private|serial)`)
-	versionRe   = regexp.MustCompile(`^v?\d+(\.\d+){1,3}([-+~][A-Za-z0-9.+~-]*)?$`)
+	emailRe          = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}`)
+	dottedRe         = regexp.MustCompile(`(?:^|[^0-9])(\d{1,3}(?:\.\d{1,3}){3})(/\d{1,3})?`)
+	dashedRe         = regexp.MustCompile(`(?:^|[^0-9])(\d{1,3}(?:-\d{1,3}){3})(?:$|[^0-9])`)
+	ipv6Re           = regexp.MustCompile(`[0-9A-Fa-f:]*:[0-9A-Fa-f]*:[0-9A-Fa-f:.]*(/\d{1,3})?`)
+	privateKey       = regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----`)
+	secretKeyRe      = regexp.MustCompile(`(?i)(password|passwd|secret|token|api_?key|key_id|private|serial)`)
+	packageVersionRe = regexp.MustCompile(`^(\d{1,9}:)?[0-9A-Za-z][0-9A-Za-z.+~^_-]*$`)
+	versionRe        = regexp.MustCompile(`^v?\d+(\.\d+){1,3}([-+~][A-Za-z0-9.+~-]*)?$`)
 )
 
 // TruncateIP returns the /24 network of an IPv4 address or the /48 of an
@@ -101,6 +102,11 @@ func leaks(key, s string) bool {
 	// Version strings look like IPv4 addresses (18.0.82.5): exempt them only
 	// under a version key and only when the whole value is a version.
 	low := strings.ToLower(key)
+	// Versions of installed packages ("1:9.2.0.4-1.el9"), read from the package
+	// database of the system: nobody but its administrator writes there.
+	if key == "pkg_version" && packageVersionRe.MatchString(s) {
+		return false
+	}
 	if (strings.Contains(low, "version") || strings.Contains(low, "release")) && versionRe.MatchString(strings.TrimSpace(s)) {
 		return false
 	}

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"net/netip"
 	"regexp"
 	"sort"
 	"strconv"
@@ -29,13 +30,18 @@ type Mail struct {
 // logReadTimeout bounds the time spent reading the mail logs.
 const logReadTimeout = 3 * time.Minute
 
-func (Mail) Name() string               { return "mail" }
-func (Mail) Applies(e collect.Env) bool { return e.HasPlesk && e.HasPostfix }
+func (Mail) Name() string { return "mail" }
+func (Mail) Applies(e collect.Env) bool {
+	return e.HasPostfix && !(e.OtherPanel && !e.HasPlesk)
+}
 
 func (m Mail) Collect(ctx context.Context, d collect.Deps) (map[string]any, error) {
 	now := time.Now
 	if m.Now != nil {
 		now = m.Now
+	}
+	if !hasPlesk(d) {
+		return plainMail(ctx, d, now())
 	}
 	f := map[string]any{}
 	out, err := run(ctx, d, "mail-options")
@@ -78,6 +84,26 @@ func (m Mail) Collect(ctx context.Context, d collect.Deps) (map[string]any, erro
 	if av, spam, ok := mailScanners(d.FS); ok {
 		f["mail_antivirus"], f["mail_antispam"] = av, spam
 	}
+	notes = append(notes, mailServer(ctx, d, now(), f)...)
+	if out, err := run(ctx, d, "server-pref"); err == nil {
+		if v, ok := colonPairs(out)["email-password-hashing"]; ok {
+			f["password_hashing"] = v == "true"
+		}
+	}
+	var hosted []string
+	out, err = run(ctx, d, "domains")
+	hostedOK := err == nil
+	if hostedOK {
+		hosted = strings.Fields(string(out))
+	}
+	m.logStats(ctx, d, now(), hosted, f)
+	f["forwarding"] = forwarding(ctx, d, hosted, hostedOK)
+	return f, collect.Partial(notes...)
+}
+
+// mailServer reads the settings of Postfix and Dovecot themselves and the
+// queue, the same with or without a control panel.
+func mailServer(ctx context.Context, d collect.Deps, now time.Time, f map[string]any) (notes []string) {
 	if out, err := run(ctx, d, "postfix-tls"); err == nil {
 		p := keyValues(out)
 		f["tls_protocols"], f["smtp_auth_tls_only"] = p["smtpd_tls_protocols"], p["smtpd_tls_auth_only"] == "yes"
@@ -88,15 +114,10 @@ func (m Mail) Collect(ctx context.Context, d collect.Deps) (map[string]any, erro
 		f["weak_auth_schemes"] = strings.Contains(s, "auth_allow_weak_schemes = yes")
 	}
 	if out, err := run(ctx, d, "mail-queue"); err == nil {
-		if q, err := parseQueue(out, now()); err == nil {
+		if q, err := parseQueue(out, now); err == nil {
 			f["queue"] = q
 		} else {
 			notes = append(notes, "mail queue could not be read entirely")
-		}
-	}
-	if out, err := run(ctx, d, "server-pref"); err == nil {
-		if v, ok := colonPairs(out)["email-password-hashing"]; ok {
-			f["password_hashing"] = v == "true"
 		}
 	}
 	if out, err := run(ctx, d, "doveconf-auth"); err == nil {
@@ -107,17 +128,63 @@ func (m Mail) Collect(ctx context.Context, d collect.Deps) (map[string]any, erro
 		f["helo_is_default"] = p["smtp_helo_name"] == "$myhostname" || p["smtp_helo_name"] == ""
 		f["bind_address_set"] = p["smtp_bind_address"] != ""
 	}
-	_, err = fs.Stat(d.FS, "usr/sbin/dovecot")
+	_, err := fs.Stat(d.FS, "usr/sbin/dovecot")
 	f["has_dovecot"] = err == nil
-	var hosted []string
-	out, err = run(ctx, d, "domains")
-	hostedOK := err == nil
-	if hostedOK {
-		hosted = strings.Fields(string(out))
+	return notes
+}
+
+// plainMail is the "mail" section of a server without a control panel.
+func plainMail(ctx context.Context, d collect.Deps, now time.Time) (map[string]any, error) {
+	f := map[string]any{"panel": "none"}
+	notes := mailServer(ctx, d, now, f)
+	out, err := run(ctx, d, "postconf-access")
+	if err != nil {
+		return f, collect.Partial(append(notes, "Postfix settings could not be read")...)
 	}
-	m.logStats(ctx, d, now(), hosted, f)
-	f["forwarding"] = forwarding(ctx, d, hosted, hostedOK)
+	p := keyValues(out)
+	f["local_only"] = localOnly(p["inet_interfaces"])
+	f["relay"] = "auth"
+	if openRelay(p) {
+		f["relay"] = "open"
+	}
 	return f, collect.Partial(notes...)
+}
+
+// openRelay tells whether Postfix forwards mail for anyone: a network open to
+// all in "mynetworks", or no restriction that refuses other destinations
+// (postconf(5): smtpd_relay_restrictions, smtpd_recipient_restrictions).
+func openRelay(p map[string]string) bool {
+	for _, n := range strings.FieldsFunc(p["mynetworks"], func(r rune) bool { return r == ',' || r == ' ' || r == '\t' }) {
+		if strings.HasSuffix(n, "/0") {
+			return true
+		}
+	}
+	return !refusesOthers(p["smtpd_relay_restrictions"]) && !refusesOthers(p["smtpd_recipient_restrictions"])
+}
+
+// refusesOthers reads one list in its order: what follows "permit" is never used.
+func refusesOthers(list string) bool {
+	for _, w := range strings.FieldsFunc(list, func(r rune) bool { return strings.ContainsRune(", \t{}", r) }) {
+		switch w {
+		case "permit":
+			return false
+		case "reject_unauth_destination", "defer_unauth_destination", "reject", "defer":
+			return true
+		}
+	}
+	return false
+}
+
+// localOnly tells whether Postfix listens to the server itself only.
+func localOnly(interfaces string) bool {
+	list := strings.FieldsFunc(interfaces, func(r rune) bool { return strings.ContainsRune(", \t", r) })
+	for _, w := range list {
+		a, err := netip.ParseAddr(strings.Trim(w, "[]"))
+		if w != "loopback-only" && w != "localhost" && (err != nil || !a.IsLoopback()) {
+			return false
+		}
+	}
+	return len(list) > 0
 }
 
 var (

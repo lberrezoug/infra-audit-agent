@@ -2,6 +2,7 @@ package runner
 
 import (
 	"regexp"
+	"sort"
 	"time"
 )
 
@@ -27,10 +28,32 @@ var pmmDumpQuery = []byte(`<?xml version="1.0"?><dump-list-query><dumps-storage-
 
 func p(id string, args ...string) Spec { return Spec{ID: id, Path: plesk, Args: args} }
 
+// dbQueries only read; they run through Plesk or, without it, through the
+// client of the database as root on the local socket (never a remote server).
+var dbQueries = map[string]string{ // #nosec G101 -- these queries count accounts without a password, they hold no secret
+	"db-version":               "select version()",
+	"db-status":                "show global status",
+	"db-variables":             "show global variables where Variable_name in ('slow_query_log','innodb_buffer_pool_size','max_connections','innodb_flush_log_at_trx_commit','key_buffer_size','aria_pagecache_buffer_size','innodb_log_buffer_size','query_cache_size','sort_buffer_size','read_buffer_size','read_rnd_buffer_size','join_buffer_size','thread_stack','binlog_cache_size')",
+	"db-engines":               "select engine, count(*) from information_schema.tables where table_schema not in ('mysql','sys','information_schema','performance_schema') group by engine",
+	"db-empty-passwords":       "select count(*) from mysql.user where authentication_string = '' and coalesce(Password, '') = '' and plugin not in ('unix_socket','auth_socket','mysql_no_login') and user not in ('mariadb.sys','mysql.sys','mysql.session','mysql.infoschema')",
+	"db-empty-passwords-mysql": "select count(*) from mysql.user where authentication_string = '' and plugin not in ('unix_socket','auth_socket','mysql_no_login') and user not in ('mariadb.sys','mysql.sys','mysql.session','mysql.infoschema')",
+}
+
+func localQueries() []Spec {
+	var out []Spec
+	for _, client := range []string{"mariadb", "mysql"} {
+		for id, sql := range dbQueries {
+			out = append(out, Spec{ID: client + "-" + id, Path: "/usr/bin/" + client, Args: []string{"--protocol=socket", "--host=localhost", "--connect-timeout=10", "-Ne", sql}})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out
+}
+
 // Allowlist returns every command the agent may run. All of them only read.
 // Sources: see the project's list of validated data sources.
 func Allowlist() []Spec {
-	return []Spec{
+	return append(localQueries(), []Spec{
 		// System
 		{ID: "uname-r", Path: "/usr/bin/uname", Args: []string{"-r"}},
 		// man systemd-detect-virt: prints the virtualization type, or "none" (exit 1).
@@ -62,6 +85,8 @@ func Allowlist() []Spec {
 		{ID: "dnf-security-fresh", Path: "/usr/bin/dnf", Args: []string{"-q", "--noplugins", "--setopt=system_cachedir={}", "--setopt=cachedir={}", "--setopt=logdir={}", "--setopt=persistdir={}", "--setopt=skip_if_unavailable=True", "updateinfo", "list", "--security"}, ExtraPattern: dnfTempDir, Timeout: 300 * time.Second},
 		{ID: "needs-restarting", Path: "/usr/bin/needs-restarting", Args: []string{"-r"}},
 		{ID: "unit-active", Path: "/usr/bin/systemctl", Args: []string{"is-active", "{}"}, ExtraPattern: tokenPattern},
+		// One line per package: name, epoch:version-release, vendor (man rpm, "--queryformat").
+		{ID: "rpm-packages", Path: "/usr/bin/rpm", Args: []string{"-qa", "--queryformat", `%{NAME}\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}\t%{VENDOR}\n`}, Timeout: 120 * time.Second},
 		{ID: "rpm-verify", Path: "/usr/bin/rpm", Args: []string{"-Va"}, Timeout: 600 * time.Second},
 		{ID: "dpkg-verify", Path: "/usr/bin/dpkg", Args: []string{"-V"}, Timeout: 600 * time.Second},
 		{ID: "imunify-version", Path: "/usr/bin/imunify-antivirus", Args: []string{"version"}, Timeout: 60 * time.Second},
@@ -118,19 +143,20 @@ func Allowlist() []Spec {
 		{ID: "postfix-tls", Path: "/usr/sbin/postconf", Args: []string{"smtpd_tls_protocols", "smtpd_tls_auth_only"}},
 		{ID: "dovecot-config", Path: "/usr/bin/doveconf", Args: []string{"-n"}},
 		{ID: "doveconf-auth", Path: "/usr/bin/doveconf", Args: []string{"auth_mechanisms"}},
+		{ID: "postconf-access", Path: "/usr/sbin/postconf", Args: []string{"inet_interfaces", "mynetworks", "smtpd_relay_restrictions", "smtpd_recipient_restrictions"}},
 		{ID: "postconf-helo", Path: "/usr/sbin/postconf", Args: []string{"smtp_helo_name", "smtp_bind_address", "myhostname"}},
 		p("domain-aliases", "db", "-Ne", "select name from domain_aliases"),
 		// Mailboxes forwarding outside the server (domain and count only).
 		p("mail-forwards", "db", "-Ne", "select d.name, count(distinct m.id) from mail m join domains d on d.id = m.dom_id join mail_redir r on r.mn_id = m.id where m.mail_group = 'true' and lower(substring_index(r.address, '@', -1)) not in (select lower(name) from domains union select lower(name) from domain_aliases) group by d.name"),
 		// Databases
-		p("db-version", "db", "-Ne", "select version()"),
-		p("db-status", "db", "-Ne", "show global status"),
-		p("db-variables", "db", "-Ne", "show global variables where Variable_name in ('slow_query_log','innodb_buffer_pool_size','max_connections','innodb_flush_log_at_trx_commit','key_buffer_size','aria_pagecache_buffer_size','innodb_log_buffer_size','query_cache_size','sort_buffer_size','read_buffer_size','read_rnd_buffer_size','join_buffer_size','thread_stack','binlog_cache_size')"),
-		p("db-engines", "db", "-Ne", "select engine, count(*) from information_schema.tables where table_schema not in ('mysql','sys','information_schema','performance_schema') group by engine"),
+		p("db-version", "db", "-Ne", dbQueries["db-version"]),
+		p("db-status", "db", "-Ne", dbQueries["db-status"]),
+		p("db-variables", "db", "-Ne", dbQueries["db-variables"]),
+		p("db-engines", "db", "-Ne", dbQueries["db-engines"]),
 		// Before MariaDB 10.4 the password is in the column Password, not in authentication_string.
 		// MySQL 5.7 and later have no such column: the second query is for them.
-		p("db-empty-passwords", "db", "-Ne", "select count(*) from mysql.user where authentication_string = '' and coalesce(Password, '') = '' and plugin not in ('unix_socket','auth_socket','mysql_no_login') and user not in ('mariadb.sys','mysql.sys','mysql.session','mysql.infoschema')"),
-		p("db-empty-passwords-mysql", "db", "-Ne", "select count(*) from mysql.user where authentication_string = '' and plugin not in ('unix_socket','auth_socket','mysql_no_login') and user not in ('mariadb.sys','mysql.sys','mysql.session','mysql.infoschema')"),
+		p("db-empty-passwords", "db", "-Ne", dbQueries["db-empty-passwords"]),
+		p("db-empty-passwords-mysql", "db", "-Ne", dbQueries["db-empty-passwords-mysql"]),
 		// Backups
 		p("backup-schedules", "bin", "scheduled-backup", "--list"),
 		// Date of the last successful backup for each storage, kept by Plesk itself:
@@ -139,5 +165,5 @@ func Allowlist() []Spec {
 		p("backup-other-levels", "db", "-Ne", "select count(*) from BackupsScheduled where active = 'true' and obj_type <> 'server'"),
 		p("backup-other-last", "db", "-Ne", "select date(max(last)) from BackupsScheduled where active = 'true' and obj_type <> 'server'"),
 		{ID: "pmm-dumps", Path: "/usr/local/psa/admin/bin/pmmcli", Args: []string{"--get-dumps-list"}, Stdin: pmmDumpQuery, Timeout: 120 * time.Second},
-	}
+	}...)
 }

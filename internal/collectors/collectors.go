@@ -2,6 +2,8 @@
 package collectors
 
 import (
+	"strings"
+
 	"agent/internal/collect"
 	"agent/internal/inventory"
 )
@@ -17,7 +19,9 @@ func All() []collect.Collector {
 }
 
 // Modules returns the audit modules, in the order they run (COL-10). The
-// system module always runs; the others read through Plesk for now.
+// system, software, backups and services modules read the system itself; mail,
+// database and sites read it through Plesk when it is there. Another control
+// panel writes these settings its own way: they are then left alone.
 func Modules() []collect.Module {
 	plesk := func(inv inventory.Inventory) (bool, string) {
 		if inv.Has("plesk") {
@@ -25,23 +29,28 @@ func Modules() []collect.Module {
 		}
 		return false, "read through Plesk, which is not installed"
 	}
-	both := func(service string) func(inventory.Inventory) (bool, string) {
+	known := func(services ...string) func(inventory.Inventory) (bool, string) {
 		return func(inv inventory.Inventory) (bool, string) {
-			if ok, why := plesk(inv); !ok {
-				return false, why
+			if !inv.Has("plesk") && inv.OtherPanel() {
+				return false, "managed by another control panel"
 			}
-			if !inv.Has(service) {
-				return false, service + " is not installed"
+			for _, s := range services {
+				if inv.Has(s) {
+					return true, ""
+				}
 			}
-			return true, ""
+			return len(services) == 0, strings.Join(services, " or ") + " is not installed"
 		}
 	}
+	always := func(inventory.Inventory) (bool, string) { return true, "" }
 	return []collect.Module{
-		{Name: "system", Collectors: []collect.Collector{System{}, Security{}, Hardening{}, Integrity{}}, Applies: func(inventory.Inventory) (bool, string) { return true, "" }},
-		{Name: "plesk", Collectors: []collect.Collector{Plesk{}, Backups{}}, Applies: plesk},
-		{Name: "mail", Collectors: []collect.Collector{Mail{}}, Applies: both("postfix")},
-		{Name: "database", Collectors: []collect.Collector{Database{}}, Applies: both("mariadb")},
-		{Name: "services", Collectors: []collect.Collector{DNS{}, HA{}, Logs{}}, Applies: func(inventory.Inventory) (bool, string) { return true, "" }},
-		{Name: "sites", Collectors: []collect.Collector{WordPress{}, Apps{}, Exposure{}, Web{}}, Applies: plesk},
+		{Name: "system", Collectors: []collect.Collector{System{}, Security{}, Hardening{}, Integrity{}}, Applies: always},
+		{Name: "software", Collectors: []collect.Collector{Software{}}, Applies: always},
+		{Name: "plesk", Collectors: []collect.Collector{Plesk{}}, Applies: plesk},
+		{Name: "backups", Collectors: []collect.Collector{Backups{}}, Applies: known()},
+		{Name: "mail", Collectors: []collect.Collector{Mail{}}, Applies: known("postfix")},
+		{Name: "database", Collectors: []collect.Collector{Database{}}, Applies: known("mariadb")},
+		{Name: "services", Collectors: []collect.Collector{DNS{}, HA{}, Logs{}}, Applies: always},
+		{Name: "sites", Collectors: []collect.Collector{WordPress{}, Apps{}, Exposure{}, Web{}}, Applies: known("plesk", "nginx", "apache")},
 	}
 }

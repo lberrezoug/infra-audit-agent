@@ -125,7 +125,7 @@ func TestSSHKeysRecentlyChanged(t *testing.T) {
 }
 
 func TestIntegrityWebshellsWithDeep(t *testing.T) {
-	m := fstest.MapFS{"var/www/vhosts/a.example/httpdocs/x.php": {Data: []byte("<?php eval(base64_decode('eA=='));"), ModTime: integrityNow}}
+	m := fstest.MapFS{"usr/sbin/plesk": {}, "var/www/vhosts/a.example/httpdocs/x.php": {Data: []byte("<?php eval(base64_decode('eA=='));"), ModTime: integrityNow}}
 	f := integrity(t, collect.Deps{Run: runner.NewFake(nil), FS: m, Deep: true})
 	b, _ := json.Marshal(f["webshells"])
 	if !strings.Contains(string(b), `"suspicious":1`) || strings.Contains(string(b), "x.php") {

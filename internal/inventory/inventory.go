@@ -71,6 +71,22 @@ func (i Inventory) Has(name string) bool {
 	return false
 }
 
+// OtherPanel tells whether a control panel other than Plesk manages the server
+// (Webmin edits the usual files: it hides nothing).
+func (i Inventory) OtherPanel() bool {
+	for _, n := range []string{"cpanel", "directadmin", "ispconfig", "hestiacp", "zimbra"} {
+		if i.Has(n) {
+			return true
+		}
+	}
+	return false
+}
+
+// OtherPanelOn is OtherPanel read from the files alone.
+func OtherPanelOn(fsys fs.FS) bool {
+	return Inventory{Managers: present(fsys, managers)}.OtherPanel()
+}
+
 // probe is one name and the paths that show it is installed.
 type probe struct {
 	name  string
@@ -106,7 +122,7 @@ var managers = []probe{
 
 // Services: main services, by their program.
 var services = []probe{
-	{"mariadb", []string{"usr/sbin/mariadbd", "usr/sbin/mysqld"}},
+	{"mariadb", []string{"usr/sbin/mariadbd", "usr/sbin/mysqld", "usr/libexec/mariadbd", "usr/libexec/mysqld"}},
 	{"postgresql", []string{"usr/lib/postgresql", "usr/bin/postgres"}},
 	{"postfix", []string{"usr/sbin/postfix"}},
 	{"dovecot", []string{"usr/sbin/dovecot"}},

@@ -34,6 +34,7 @@ func labFS(t *testing.T) fstest.MapFS {
 		}
 		return nil
 	})
+	m["usr/sbin/plesk"] = &fstest.MapFile{}
 	if b, ok := m["boot.list"]; ok {
 		for _, n := range strings.Fields(string(b.Data)) {
 			m["boot/"+n] = &fstest.MapFile{}

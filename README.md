@@ -40,16 +40,22 @@ cloud-init...), main services and local firewall tools. It then runs the **audit
 | Module | Sections | Runs when |
 |---|---|---|
 | `system` | `system`, `security`, `hardening`, `integrity` | always |
-| `plesk` | `plesk`, `backups` | Plesk is installed |
-| `mail` | `mail` | Plesk and Postfix are installed |
-| `database` | `database` | Plesk and MariaDB/MySQL are installed |
+| `software` | `software` | always |
+| `plesk` | `plesk` | Plesk is installed |
+| `backups` | `backups` | always (*) |
+| `mail` | `mail` | Postfix is installed (*) |
+| `database` | `database` | MariaDB or MySQL is installed (*) |
 | `services` | `dns`, `ha`, `logs` | Always |
-| `sites` | `wordpress`, `apps`, `exposure`, `web` | Plesk is installed |
+| `sites` | `wordpress`, `apps`, `exposure`, `web` | Plesk, nginx or Apache is installed (*) |
+
+(*) Not when a control panel other than Plesk manages the server (cPanel, DirectAdmin, ISPConfig, HestiaCP,
+Zimbra): it writes these settings its own way, and the agent leaves them alone.
 
 | Area | Examples |
 |---|---|
 | System | OS version, pending security updates, reboot required, disks, memory, time sync, failed services |
 | Security | SSH settings and weak algorithms, firewall, Fail2ban, extra root accounts, recent SSH keys, suspicious scheduled tasks, ImunifyAV or Imunify360: date and size of the last full scan, schedule, detections (signature, site, log or not; never the path); refused SSH and panel logins and addresses banned by Fail2ban in the last 24 hours (counters only) |
+| Software | names and versions of the installed system packages and which ones come from another repository, so that the platform can compare them with the public lists of vulnerabilities; versions of the main services; number of Docker containers (never their names or content) |
 | Hardening | accounts without password, sudo without password, kernel network and memory settings, SELinux or AppArmor, `/tmp` options, `/etc/ld.so.preload`, programs run or set-user-ID files in temporary folders, persistent logs, auditd (counts and flags only) |
 | Integrity (`--deep`) | altered system packages, web shells, PHP hidden in images or placed in upload, image and style folders of websites |
 | Plesk | version, license, automatic updates, two-factor authentication of administrators, restriction of the panel to some networks (policy and number of networks, never the addresses), ModSecurity, Advisor |
@@ -62,7 +68,14 @@ cloud-init...), main services and local firewall tools. It then runs the **audit
 | Error logs | Web server, PHP and database errors of the last 7 days, counted by kind and by site; no line, address or page is copied |
 | Backups | schedules, date and result of the last backup, remote copy |
 
-On a server without Plesk, only the `system` module runs.
+### Without a control panel
+
+The websites are read from the settings of nginx and Apache (name, HTTPS, redirect, certificate; with
+`--deep`, the files of their folders), the mail server from `postconf`, and the database on its local
+socket as `root`, with the same read-only queries. For backups, the agent looks for known tools, scheduled
+tasks and the age of the latest archive in the usual folders; it opens none of them. What only a control
+panel knows (mailboxes, subscriptions, WordPress details) is left out, and the inside of Docker containers
+is not checked.
 
 ## Requirements
 
@@ -159,7 +172,7 @@ cp agent-linux-amd64 /root/audit/agent
 |---|---|
 | `--out FILE` | File to write. It must not exist yet; it is created with mode 0600. |
 | `--deep` | Adds the slower integrity checks (`dpkg -V`, scan of website files). |
-| `--only a,b` | Runs only these collectors: `system`, `security`, `hardening`, `integrity`, `plesk`, `web`, `mail`, `database`, `backups`, `apps`, `exposure`, `wordpress`, `dns`, `ha`, `logs`. |
+| `--only a,b` | Runs only these collectors: `system`, `security`, `hardening`, `integrity`, `plesk`, `web`, `mail`, `database`, `backups`, `apps`, `exposure`, `wordpress`, `dns`, `ha`, `logs`, `software`. |
 
 `agent version` prints the version. `agent run` takes `--platform`, the code in `AUDIT_CODE` (or `--code`, visible to
 other local users in `ps`) and, for tests, `--keep` (the binary is not removed). The binary is removed

@@ -3,6 +3,7 @@ package collectors
 import (
 	"context"
 	"encoding/xml"
+	"io/fs"
 	"math"
 	"regexp"
 	"strconv"
@@ -18,11 +19,16 @@ import (
 type Database struct{}
 
 func (Database) Name() string               { return "database" }
-func (Database) Applies(e collect.Env) bool { return e.HasPlesk && e.HasMariaDB }
+func (Database) Applies(e collect.Env) bool { return e.HasMariaDB && !(e.OtherPanel && !e.HasPlesk) }
 
 func (Database) Collect(ctx context.Context, d collect.Deps) (map[string]any, error) {
 	f := map[string]any{}
-	out, err := run(ctx, d, "db-version")
+	prefix := ""
+	if !hasPlesk(d) {
+		f["panel"] = "none"
+		prefix = localDB(d)
+	}
+	out, err := run(ctx, d, prefix+"db-version")
 	if err != nil {
 		return f, err
 	}
@@ -32,13 +38,13 @@ func (Database) Collect(ctx context.Context, d collect.Deps) (map[string]any, er
 		f["engine"] = "MariaDB"
 	}
 	f["engine_version"] = regexp.MustCompile(`^\d+\.\d+\.\d+`).FindString(v)
-	st := tabPairs(run2(ctx, d, "db-status"))
+	st := tabPairs(run2(ctx, d, prefix+"db-status"))
 	setInt(f, "uptime_s", st["Uptime"])
 	setInt(f, "max_used_connections", st["Max_used_connections"])
 	setInt(f, "slow_queries", st["Slow_queries"])
 	req, e1 := strconv.Atoi(st["Innodb_buffer_pool_read_requests"])
 	reads, e2 := strconv.Atoi(st["Innodb_buffer_pool_reads"])
-	if e1 == nil && e2 == nil && req > 0 {
+	if e1 == nil && e2 == nil && req > 0 && reads <= req { // just started, the counters mean nothing
 		f["buffer_pool_hit_ratio"] = round4(1 - float64(reads)/float64(req))
 	}
 	tmp, e1 := strconv.Atoi(st["Created_tmp_tables"])
@@ -46,7 +52,7 @@ func (Database) Collect(ctx context.Context, d collect.Deps) (map[string]any, er
 	if e1 == nil && e2 == nil && tmp > 0 {
 		f["tmp_disk_ratio"] = round4(float64(disk) / float64(tmp))
 	}
-	vars := tabPairs(run2(ctx, d, "db-variables"))
+	vars := tabPairs(run2(ctx, d, prefix+"db-variables"))
 	if v, ok := vars["slow_query_log"]; ok {
 		f["slow_query_log"] = v == "ON"
 	}
@@ -66,24 +72,36 @@ func (Database) Collect(ctx context.Context, d collect.Deps) (map[string]any, er
 		f["memory"] = m
 	}
 	// A failed query is unknown, never "no table".
-	if out, err := run(ctx, d, "db-engines"); err == nil {
+	if out, err := run(ctx, d, prefix+"db-engines"); err == nil {
 		eng := map[string]any{}
 		for k, v := range tabPairs(out) {
 			setInt(eng, k, v)
 		}
 		f["tables_by_engine"] = eng
 	}
-	out, err = run(ctx, d, "db-empty-passwords")
+	out, err = run(ctx, d, prefix+"db-empty-passwords")
 	if err != nil {
-		out, err = run(ctx, d, "db-empty-passwords-mysql")
+		out, err = run(ctx, d, prefix+"db-empty-passwords-mysql")
 	}
 	if err == nil {
 		setInt(f, "users_without_password", string(out))
+	}
+	if prefix != "" {
+		return f, nil
 	}
 	if out, err := run(ctx, d, "perf-db"); err == nil {
 		f["perf_booster_db"] = parsePerfDB(out)
 	}
 	return f, nil
+}
+
+// localDB chooses the client of a server without Plesk: "mariadb", or "mysql"
+// on MySQL and older MariaDB. Both connect as root through the local socket.
+func localDB(d collect.Deps) string {
+	if _, err := fs.Stat(d.FS, "usr/bin/mariadb"); err == nil {
+		return "mariadb-"
+	}
+	return "mysql-"
 }
 
 // setInt stores v as an integer only when it parses; a value that cannot be
@@ -171,7 +189,7 @@ type Backups struct {
 }
 
 func (Backups) Name() string               { return "backups" }
-func (Backups) Applies(e collect.Env) bool { return e.HasPlesk }
+func (Backups) Applies(e collect.Env) bool { return e.HasPlesk || !e.OtherPanel }
 
 var dayRe = regexp.MustCompile(`^[1-9]\d{3}-\d{2}-\d{2}$`)
 
@@ -181,6 +199,9 @@ func (b Backups) Collect(ctx context.Context, d collect.Deps) (map[string]any, e
 	now := time.Now
 	if b.Now != nil {
 		now = b.Now
+	}
+	if !hasPlesk(d) {
+		return plainBackups(ctx, d, now())
 	}
 	f := map[string]any{}
 	var notes []string

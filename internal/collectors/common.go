@@ -3,6 +3,7 @@ package collectors
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"regexp"
 	"strings"
 
@@ -50,6 +51,12 @@ func run(ctx context.Context, d collect.Deps, id string, extra ...string) ([]byt
 		return res.Stdout, fmt.Errorf("%s exited with code %d", id, res.ExitCode)
 	}
 	return res.Stdout, nil
+}
+
+// hasPlesk tells whether the server is managed by Plesk (same file as the inventory).
+func hasPlesk(d collect.Deps) bool {
+	_, err := fs.Stat(d.FS, "usr/sbin/plesk")
+	return err == nil
 }
 
 func toAny[T any](xs []T) []any {

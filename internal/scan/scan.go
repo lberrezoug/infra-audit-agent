@@ -31,6 +31,8 @@ const (
 	StatusMissing  Status = "missing"
 	StatusTooLarge Status = "too_large"
 	StatusTimeout  Status = "timeout"
+	// StatusNoSite: the web server of a machine without a control panel serves no folder.
+	StatusNoSite Status = "no_site"
 )
 
 // Limits bound one scan.
@@ -174,6 +176,12 @@ func PHPInImage(b []byte) bool {
 // shell, a request parameter run between backquotes, is that long.
 const shortTagText = 12
 
+// Folder is the directory of one site.
+type Folder struct {
+	Domain string // "other" when it has no valid name
+	Dir    string
+}
+
 // Sites scans every vhost directory under /var/www/vhosts.
 func Sites(ctx context.Context, fsys fs.FS, now time.Time, l Limits) Result {
 	if !safefs.IsRealDir(fsys, vhosts) {
@@ -186,17 +194,7 @@ func Sites(ctx context.Context, fsys fs.FS, now time.Time, l Limits) Result {
 	if err != nil {
 		return Result{Status: StatusMissing}
 	}
-	recent := now.AddDate(0, 0, -l.RecentDays)
-	res := Result{Status: StatusOK}
-	sites := map[string]*Site{}
-	visited := 0
-	left := 0
-	for _, e := range entries {
-		if e.IsDir() && !notSites[e.Name()] {
-			left++
-		}
-	}
-	total := left
+	folders := []Folder{}
 	for _, e := range entries {
 		if !e.IsDir() || notSites[e.Name()] { // a link is not a directory entry
 			continue
@@ -205,9 +203,23 @@ func Sites(ctx context.Context, fsys fs.FS, now time.Time, l Limits) Result {
 		if !runner.DomainPattern.MatchString(name) {
 			name = "other"
 		}
+		folders = append(folders, Folder{name, path.Join(vhosts, e.Name())})
+	}
+	return Folders(ctx, fsys, now, l, folders)
+}
+
+// Folders scans these directories, in order.
+func Folders(ctx context.Context, fsys fs.FS, now time.Time, l Limits, folders []Folder) Result {
+	recent := now.AddDate(0, 0, -l.RecentDays)
+	res := Result{Status: StatusOK}
+	sites := map[string]*Site{}
+	visited := 0
+	total := len(folders)
+	left := total
+	for at, folder := range folders {
 		// Scanned into its own record, merged once the directory is done (or,
 		// when the scan stops inside it, merged only if it found something).
-		s := &Site{Domain: name}
+		s := &Site{Domain: folder.Domain}
 		status := Status("")
 		// The walk hands files to a few readers: reading and matching is most
 		// of the time on a large server (all at low priority, like the agent).
@@ -236,7 +248,7 @@ func Sites(ctx context.Context, fsys fs.FS, now time.Time, l Limits) Result {
 					if err == nil {
 						suspicious = j.isPHP && Suspicious(b)
 						image = j.isImg && PHPInImage(b)
-						static = j.isPHP && InStaticDir(j.p) && !harmless(b)
+						static = j.isPHP && InStaticDir(strings.TrimPrefix(j.p, folder.Dir+"/")) && !harmless(b)
 					}
 					mu.Lock()
 					switch {
@@ -269,7 +281,7 @@ func Sites(ctx context.Context, fsys fs.FS, now time.Time, l Limits) Result {
 				}
 			}()
 		}
-		w, err := safefs.Walk(ctx, fsys, path.Join(vhosts, e.Name()), l.MaxFiles-visited, func(p string, d fs.DirEntry) error {
+		w, err := safefs.Walk(ctx, fsys, folder.Dir, l.MaxFiles-visited, func(p string, d fs.DirEntry) error {
 			if stop.Load() {
 				return fs.SkipAll
 			}
@@ -311,7 +323,7 @@ func Sites(ctx context.Context, fsys fs.FS, now time.Time, l Limits) Result {
 			if s.Suspicious+s.ImagesWithPHP+s.PHPInStaticDirs > 0 {
 				merge(sites, s)
 			}
-			out := Result{Status: status, FilesScanned: res.FilesScanned, BytesRead: res.BytesRead, NotScanned: left, NotScannedSites: notReached(entries, e.Name())}
+			out := Result{Status: status, FilesScanned: res.FilesScanned, BytesRead: res.BytesRead, NotScanned: left, NotScannedSites: notReached(folders[at:])}
 			for _, s := range sites {
 				out.Sites = append(out.Sites, *s)
 			}
@@ -334,15 +346,13 @@ func Sites(ctx context.Context, fsys fs.FS, now time.Time, l Limits) Result {
 	return res
 }
 
-// notReached lists the site directories from the one stopped to the end
-// (entries are in name order), by domain name only.
-func notReached(entries []fs.DirEntry, from string) []string {
+// notReached lists the sites from the one stopped to the end, by domain name only.
+func notReached(folders []Folder) []string {
 	out := []string{}
-	for _, e := range entries {
-		if e.Name() < from || !e.IsDir() || notSites[e.Name()] || !runner.DomainPattern.MatchString(e.Name()) {
-			continue
+	for _, f := range folders {
+		if f.Domain != "other" {
+			out = append(out, f.Domain)
 		}
-		out = append(out, e.Name())
 	}
 	return out
 }

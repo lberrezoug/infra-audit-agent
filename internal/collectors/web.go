@@ -21,12 +21,15 @@ type Web struct {
 }
 
 func (Web) Name() string               { return "web" }
-func (Web) Applies(e collect.Env) bool { return e.HasPlesk }
+func (Web) Applies(e collect.Env) bool { return e.HasPlesk || (e.HasWeb && !e.OtherPanel) }
 
 func (w Web) Collect(ctx context.Context, d collect.Deps) (map[string]any, error) {
 	now := time.Now
 	if w.Now != nil {
 		now = w.Now
+	}
+	if !hasPlesk(d) {
+		return plainWeb(ctx, d, now())
 	}
 	f := map[string]any{}
 	// A list that cannot be read is left out (unknown) and noted; the
@@ -120,18 +123,23 @@ func site(ctx context.Context, d collect.Deps, dom string, usage map[string]stri
 		s["nginx_cache"] = regexp.MustCompile(`(?m)^\s*proxy_cache\s+\S`).Match(b)
 	}
 	if s["ssl"] == true && d.Probe != nil && ip != "" {
-		if c, err := d.Probe.Cert(ctx, ip, dom); err == nil {
-			s["certificate"] = map[string]any{
-				"issuer":      c.Issuer,
-				"self_signed": c.SelfSigned,
-				"expires":     c.NotAfter.Format("2006-01-02"),
-				"days_left":   int(c.NotAfter.Sub(now).Hours() / 24),
-			}
-		} else {
-			s["certificate"] = map[string]any{"error": "unreachable"}
-		}
+		s["certificate"] = certificate(ctx, d, ip, dom, now)
 	}
 	return s
+}
+
+// certificate reads what the site presents at an address of this server.
+func certificate(ctx context.Context, d collect.Deps, ip, dom string, now time.Time) map[string]any {
+	c, err := d.Probe.Cert(ctx, ip, dom)
+	if err != nil {
+		return map[string]any{"error": "unreachable"}
+	}
+	return map[string]any{
+		"issuer":      c.Issuer,
+		"self_signed": c.SelfSigned,
+		"expires":     c.NotAfter.Format("2006-01-02"),
+		"days_left":   int(c.NotAfter.Sub(now).Hours() / 24),
+	}
 }
 
 // parsePHPHandlers reads the table printed by "php_handler --list".
