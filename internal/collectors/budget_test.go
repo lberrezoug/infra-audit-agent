@@ -118,6 +118,33 @@ func TestTheWorstDomainOfAnApplicationIsTold(t *testing.T) {
 	}
 }
 
+func TestADomainThatServesTheWholeFolderIsTold(t *testing.T) {
+	type shown struct {
+		out  []any
+		root bool
+	}
+	none, files := []any{}, []any{"/.env"}
+	for _, c := range []struct {
+		a, b shown
+		want string
+	}{
+		{shown{nil, true}, shown{none, false}, "1 false [] true"},   // still unknown
+		{shown{none, false}, shown{nil, true}, "0 false [] true"},   // in either order
+		{shown{none, false}, shown{none, true}, "0 false [] false"}, // nothing found on both
+		{shown{files, true}, shown{none, false}, "0 true [/.env] false"},
+		{shown{[]any{"/a"}, true}, shown{files, false}, "1 false [/.env] false"}, // the files of the domain told
+	} {
+		app := map[string]any{}
+		for i, s := range []shown{c.a, c.b} {
+			appProbe{app: app, facts: map[string]any{"domain": i, "public_root_ok": s.root}}.keep(s.out)
+		}
+		out := app["exposed_files"].([]any)
+		if got := fmt.Sprint(app["domain"], " ", app["public_root_ok"], " ", out, " ", out == nil); got != c.want {
+			t.Errorf("%v: %s, want %s", c, got, c.want)
+		}
+	}
+}
+
 func TestALongTextOfASiteIsHidden(t *testing.T) {
 	if siteText("path", strings.Repeat("[", 5000)) != hiddenText || siteText("path", "blog") != "blog" {
 		t.Fatal("a long text takes the room of the others")

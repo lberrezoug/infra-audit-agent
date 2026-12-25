@@ -407,13 +407,31 @@ func (p *appProbes) add(app map[string]any, site hostedSite, dom string, checks 
 }
 
 // keep writes what one domain shows. When several serve the application, the
-// worst one is told: files handed out, then unknown, then nothing found.
+// worst result is told (files handed out, then unknown, then nothing found), with
+// the worst domain: the one that hands out files, then one that serves the whole folder.
 func (a appProbe) keep(out []any) {
-	if before, seen := a.app["exposed_files"].([]any); seen && (len(before) > 0 || (before == nil && len(out) == 0)) {
-		return
+	before, seen := a.app["exposed_files"].([]any)
+	worse := !seen || domainRank(out, a.facts["public_root_ok"]) > domainRank(before, a.app["public_root_ok"])
+	if worse {
+		maps.Copy(a.app, a.facts)
 	}
-	a.app["exposed_files"] = out
-	maps.Copy(a.app, a.facts)
+	if !seen || (worse && len(out) > 0) || (len(before) == 0 && (len(out) > 0 || out == nil)) {
+		a.app["exposed_files"] = out
+	}
+}
+
+func domainRank(files []any, publicRoot any) int {
+	rank := 0
+	if len(files) > 0 {
+		rank += 4
+	}
+	if publicRoot == false {
+		rank += 2
+	}
+	if files == nil {
+		rank++
+	}
+	return rank
 }
 
 // run looks at one application of every customer, then at their second ones: a
