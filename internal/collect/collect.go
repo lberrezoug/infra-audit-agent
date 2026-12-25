@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"sync/atomic"
 	"time"
 
 	"agent/internal/buildinfo"
@@ -227,6 +228,14 @@ func runBounded(ctx context.Context, d Deps, c Collector, env Env, over time.Tim
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	done := make(chan report.Section, 1) // buffered: a collector left behind can still end
+	var left atomic.Bool                 // a collector left behind says nothing more
+	if show := d.Detail; show != nil {
+		d.Detail = func(s string) {
+			if !left.Load() {
+				show(s)
+			}
+		}
+	}
 	go func() { done <- runOne(ctx, d, c, env) }()
 	select {
 	case sec := <-done:
@@ -243,6 +252,7 @@ func runBounded(ctx context.Context, d Deps, c Collector, env Env, over time.Tim
 	case sec := <-done:
 		return sec
 	case <-t.C:
+		left.Store(true)
 		stopped.DurationMs = time.Since(start).Milliseconds()
 		return stopped
 	}

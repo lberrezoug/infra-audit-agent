@@ -58,6 +58,9 @@ func (r Root) openUnder(name string, flags int) (int, error) {
 	for _, p := range parts[:len(parts)-1] {
 		next, err := syscall.Openat(at, p, dir|syscall.O_NOFOLLOW, 0)
 		_ = syscall.Close(at) // opened with O_PATH: nothing to lose
+		if errors.Is(err, syscall.ENOTDIR) || errors.Is(err, syscall.ELOOP) {
+			return -1, ErrUnsafe // it was a folder when the parents were checked
+		}
 		if err != nil {
 			return -1, err
 		}

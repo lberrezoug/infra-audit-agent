@@ -108,9 +108,8 @@ func TestAParentSwappedForALinkIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Straight to the open, as when the link appears after the check of the parents.
-	if f, err := r.openNoFollow("swapped/x", false); err == nil {
-		_ = f.Close()
-		t.Fatal("a linked parent was followed")
+	if _, err := r.openNoFollow("swapped/x", false); !errors.Is(err, ErrUnsafe) {
+		t.Fatalf("a linked parent: %v", err)
 	}
 	if err := os.WriteFile(filepath.Join(r.dir, "sub", "y"), nil, 0o600); err != nil {
 		t.Fatal(err)

@@ -494,6 +494,9 @@ func hidesFiles(fsys fs.FS, dir, p string) bool {
 	if target == dir || strings.HasPrefix(target, dir+"/") {
 		return phpExt.MatchString(p) && !phpExt.MatchString(target) // read at its own place, unless its name there is not PHP
 	}
+	if rest, ok := strings.CutPrefix(target, "var/www/vhosts/"); ok && strings.Contains(rest, "/") && !phpExt.MatchString(p) {
+		return false // a folder of another site, read there
+	}
 	at, err := fs.Stat(fsys, p)
 	if err != nil || (!at.IsDir() && !phpExt.MatchString(p)) {
 		return false

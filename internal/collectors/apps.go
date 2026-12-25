@@ -364,7 +364,7 @@ func fairShare(left time.Duration, n int, limit time.Duration) time.Duration {
 }
 
 // minSiteShare is enough for a site that answers normally.
-const minSiteShare = 3 * time.Second
+const minSiteShare = 8 * time.Second
 
 func newAppProbes(ctx context.Context) *appProbes {
 	ctx, end := context.WithTimeout(ctx, appsBudget)

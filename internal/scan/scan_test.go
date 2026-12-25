@@ -456,11 +456,12 @@ func TestALinkThatHidesFilesIsSaid(t *testing.T) {
 		"PHP read at its own place":    {link("index.php", 1000), "a.php", 0},
 		"a folder of the site":         {link("sub", 1000), "a", 0},
 		"a link of the administrator":  {link("../../../../../srv", 0), "a", 0},
+		"a folder of another site":     {link("../../y.test/httpdocs", 1000), "a", 0},
 		"the programs of the panel":    {link("../../../../../opt/plesk/node", 1000), "a", 0},
 		"a folder anyone may write in": {link("../../../../../opt/open", 1000), "a", 1},
 		"an image outside of the site": {link("../../../../../srv/x.png", 1000), "a.png", 0},
 	} {
-		m := fstest.MapFS{web + "index.php": {}, web + "notes.txt": {}, web + "sub/b.txt": {}, "srv/x.php": {}, "srv/x.png": {},
+		m := fstest.MapFS{web + "index.php": {}, web + "notes.txt": {}, web + "sub/b.txt": {}, "srv/x.php": {}, "srv/x.png": {}, "var/www/vhosts/y.test/httpdocs/z": {},
 			"opt/plesk/node": {Mode: fs.ModeDir | 0o755, Sys: &syscall.Stat_t{}}, "opt/open": {Mode: fs.ModeDir | 0o777, Sys: &syscall.Stat_t{}}, web + c.at: c.link}
 		if s := site(Sites(context.Background(), m, now, DefaultLimits), "x.test"); s.Unreadable != c.want {
 			t.Errorf("%s: %+v", name, s)

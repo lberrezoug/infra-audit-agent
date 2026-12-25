@@ -132,6 +132,10 @@ func TestADateInTheFutureIsForgotten(t *testing.T) {
 	past := now.Add(-time.Hour)
 	s := State{LastFull: now.AddDate(1, 0, 0), LastDeep: past}
 	s.ForgetFuture(now)
+	step := State{LastFull: now.Add(time.Minute)}
+	if step.ForgetFuture(now); step.LastFull.IsZero() {
+		t.Error("a small step of the clock would run a second audit")
+	}
 	if !s.LastFull.IsZero() || !s.LastDeep.Equal(past) || !DefaultSchedule.FullDue(now, s.LastFull, 0) {
 		t.Fatalf("%+v", s)
 	}

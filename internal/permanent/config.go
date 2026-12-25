@@ -125,11 +125,15 @@ func (p Paths) LoadState() State {
 	return s
 }
 
-// ForgetFuture drops the dates later than now: the clock was wrong when they were
+// clockStep is a correction of the clock that changes nothing: a server sets its
+// clock back by a few seconds now and then.
+const clockStep = time.Hour
+
+// ForgetFuture drops the dates well after now: the clock was wrong when they were
 // written, and no audit would run until then.
 func (s *State) ForgetFuture(now time.Time) {
 	for _, t := range []*time.Time{&s.LastFull, &s.LastDeep} {
-		if t.After(now) {
+		if t.After(now.Add(clockStep)) {
 			*t = time.Time{}
 		}
 	}

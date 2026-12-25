@@ -254,7 +254,7 @@ func installPermanent(stdout, stderr io.Writer, env remoteEnv, platform string, 
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
 	during := func() mail { return mail{} }
-	if err == nil && enr.Deep { // it can last for hours
+	if err == nil { // it can last for hours
 		during = listen(ctx, stop, client, cfg, priv, st, box, env.Perm, stderr)
 	}
 	auditErr := auditToOutbox(ctx, stdout, stderr, env.Perm, box, now, enr.Deep)

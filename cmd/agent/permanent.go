@@ -126,10 +126,7 @@ func tick(stdout, stderr io.Writer, env permEnv) int {
 		st.LastFull, st.Pending, st.PendingDeep, st.DeepFailed = now, false, false, deep
 		saveState(env, st, stderr)
 		ctx, stop := context.WithCancel(context.Background())
-		during := func() mail { return mail{} }
-		if deep { // it can last for hours
-			during = listen(ctx, stop, client, cfg, priv, st, box, env, stderr)
-		}
+		during := listen(ctx, stop, client, cfg, priv, st, box, env, stderr) // it can last for hours
 		err := auditToOutbox(ctx, stdout, stderr, env, box, now, deep)
 		stop()
 		got := during()

@@ -40,6 +40,12 @@ func (Exposure) Collect(ctx context.Context, d collect.Deps) (map[string]any, er
 	end, examined := time.Now().Add(exposureBudget), 0
 	sites := make([]any, len(domains))
 	looked := map[int]exposure.Site{}
+	hostedLeft := 0
+	for _, dom := range domains {
+		if h, ok := hosted[dom]; ok && h.hosting == "physical" {
+			hostedLeft++
+		}
+	}
 	for i, dom := range domains {
 		h, ok := hosted[dom]
 		switch {
@@ -58,23 +64,31 @@ func (Exposure) Collect(ctx context.Context, d collect.Deps) (map[string]any, er
 			continue
 		}
 		// Slow sites do not take the time of those that come after.
-		siteCtx, done := context.WithTimeout(ctx, fairShare(time.Until(end), len(domains)-i, siteBudget))
+		siteCtx, done := context.WithTimeout(ctx, fairShare(time.Until(end), min(hostedLeft, maxExposureSites+1-examined), siteBudget))
+		hostedLeft--
 		looked[i] = exposure.Look(siteCtx, siteProber(d.Probe, h.ssl), h.ip, dom, exposure.Common)
 		done()
 	}
 	// Some answers were missing (a busy site, a slow firewall): once more, when
 	// every site had its turn, so that slow ones do not take the time of the others.
+	retries := 0
+	for _, r := range looked {
+		if !r.Reachable || r.Errors > 0 {
+			retries++
+		}
+	}
 	for i, dom := range domains {
 		r, ok := looked[i]
-		if !ok || !r.Reachable || r.Errors == 0 || ctx.Err() != nil {
+		if !ok || (r.Reachable && r.Errors == 0) || ctx.Err() != nil {
 			continue
 		}
-		siteCtx, done := context.WithTimeout(ctx, 2*siteBudget) // more time: a slow page is often the cause
+		siteCtx, done := context.WithTimeout(ctx, fairShare(time.Until(end), retries, 2*siteBudget)) // more time: a slow page is often the cause
 		slow := siteProber(d.Probe, hosted[dom].ssl)
 		if sl, ok := slow.(interface{ Slower(int) probe.Prober }); ok {
 			slow = sl.Slower(3)
 		}
-		if again := exposure.Look(siteCtx, slow, hosted[dom].ip, dom, exposure.Common); again.Reachable && again.Errors < r.Errors {
+		retries--
+		if again := exposure.Look(siteCtx, slow, hosted[dom].ip, dom, exposure.Common); again.Reachable && (!r.Reachable || again.Errors < r.Errors) {
 			looked[i] = again
 		}
 		done()

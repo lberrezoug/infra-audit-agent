@@ -54,7 +54,7 @@ func TestFairShare(t *testing.T) {
 		left time.Duration
 		n    int
 		want time.Duration
-	}{{5 * time.Minute, 2, 30 * time.Second}, {5 * time.Minute, 30, 10 * time.Second}, {5 * time.Minute, 500, 3 * time.Second}, {0, 0, 3 * time.Second}} {
+	}{{5 * time.Minute, 2, 30 * time.Second}, {5 * time.Minute, 30, 10 * time.Second}, {5 * time.Minute, 500, 8 * time.Second}, {0, 0, 8 * time.Second}} {
 		if got := fairShare(c.left, c.n, 30*time.Second); got != c.want {
 			t.Errorf("%s for %d: %s, want %s", c.left, c.n, got, c.want)
 		}
