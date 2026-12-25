@@ -5,9 +5,11 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"math/rand/v2"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"testing/fstest"
@@ -361,6 +363,9 @@ func TestABlobNextToADecodingCall(t *testing.T) {
 		"$x = '" + blob + "';\n$y = base64_decode($z);": false,
 		"$x = base64_decode('" + blob[:996] + "');":     false,
 		"$x = '" + blob + "'; my_base64_decode_x($x);":  false,
+		"$x = base64_decode\n\n('" + blob + "');":       true, // the parenthesis on another line
+		"$x = '" + blob + "'; eval\n($x);\n$y = 1;":     true,
+		"eval($a);\n$x = '" + blob + "';\neval($b);":    false,
 	} {
 		if got := decodedBlob([]byte(code)); got != want {
 			t.Errorf("%.40q: %v, want %v", code, got, want)
@@ -415,6 +420,35 @@ func TestASlowSiteDoesNotTakeTheTimeOfTheOthers(t *testing.T) {
 		if site(r, s).Suspicious != 1 {
 			t.Errorf("%s was not read", s)
 		}
+	}
+}
+
+// onceFS opens one file quickly the first time only.
+type onceFS struct {
+	slowFS
+	file string
+	seen *atomic.Bool
+}
+
+func (f onceFS) Open(name string) (fs.File, error) {
+	if name == f.file && f.seen.Swap(true) {
+		time.Sleep(time.Second)
+	}
+	return f.slowFS.Open(name)
+}
+
+func TestTheSecondReadingLosesNothingOfTheFirst(t *testing.T) {
+	defer func(d time.Duration) { minShare = d }(minShare)
+	minShare = 0
+	m := fstest.MapFS{"var/www/vhosts/a.test/httpdocs/0.php": file(shellPost, day), "var/www/vhosts/b.test/httpdocs/x.php": file("<?php echo 1;", day)}
+	for i := range 1000 {
+		m[fmt.Sprintf("var/www/vhosts/a.test/httpdocs/x%04d.php", i)] = file("<?php echo 1;", day)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+	defer cancel()
+	r := Sites(ctx, onceFS{slowFS{m, "var/www/vhosts/a.test/httpdocs/x"}, "var/www/vhosts/a.test/httpdocs/0.php", new(atomic.Bool)}, now, DefaultLimits)
+	if r.NotScanned != 1 || site(r, "a.test").Suspicious != 1 {
+		t.Fatalf("not scanned %v, %+v", r.NotScannedSites, r.Sites)
 	}
 }
 

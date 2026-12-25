@@ -4,6 +4,7 @@ import (
 	"agent/internal/probe"
 	"context"
 	"fmt"
+	"sort"
 	"time"
 
 	"agent/internal/collect"
@@ -46,7 +47,9 @@ func (Exposure) Collect(ctx context.Context, d collect.Deps) (map[string]any, er
 			hostedLeft++
 		}
 	}
-	for i, dom := range domains {
+	order := inTurn(domains, hosted)
+	for _, i := range order {
+		dom := domains[i]
 		h, ok := hosted[dom]
 		switch {
 		case !ok || h.hosting == "unknown":
@@ -77,7 +80,8 @@ func (Exposure) Collect(ctx context.Context, d collect.Deps) (map[string]any, er
 			retries++
 		}
 	}
-	for i, dom := range domains {
+	for _, i := range order {
+		dom := domains[i]
 		r, ok := looked[i]
 		if !ok || (r.Reachable && r.Errors == 0) || ctx.Err() != nil {
 			continue
@@ -116,4 +120,17 @@ func (Exposure) Collect(ctx context.Context, d collect.Deps) (map[string]any, er
 		sites[i] = s
 	}
 	return map[string]any{"sites": sites}, nil
+}
+
+// inTurn gives the order of the domains: the first one of every customer, then
+// the second ones. A customer with hundreds of slow domains delays only itself.
+func inTurn(domains []string, hosted map[string]hostedSite) []int {
+	seen, rank, order := map[string]int{}, make([]int, len(domains)), make([]int, len(domains))
+	for i, dom := range domains {
+		c := hosted[dom].customer(dom)
+		order[i], rank[i] = i, seen[c]
+		seen[c]++
+	}
+	sort.SliceStable(order, func(a, b int) bool { return rank[order[a]] < rank[order[b]] })
+	return order
 }

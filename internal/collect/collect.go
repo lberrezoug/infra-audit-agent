@@ -186,7 +186,7 @@ func Run(ctx context.Context, d Deps, cs []Collector, env Env) report.Document {
 	ordered := make([]Collector, 0, len(cs))
 	var late []Collector
 	for _, c := range cs {
-		if l, ok := c.(interface{ Late() bool }); ok && l.Late() {
+		if isLate(c) {
 			late = append(late, c)
 			continue
 		}
@@ -210,6 +210,11 @@ func Run(ctx context.Context, d Deps, cs []Collector, env Env) report.Document {
 	return doc
 }
 
+func isLate(c Collector) bool {
+	l, ok := c.(interface{ Late() bool })
+	return ok && l.Late()
+}
+
 // runBounded gives a collector its time, then leaves it behind. over is the end
 // of the whole audit once its context is done (zero before).
 func runBounded(ctx context.Context, d Deps, c Collector, env Env, over time.Time) report.Section {
@@ -221,9 +226,9 @@ func runBounded(ctx context.Context, d Deps, c Collector, env Env, over time.Tim
 	if !over.IsZero() && !start.Before(over) {
 		return stopped
 	}
-	limit := DeepTimeout
-	if !d.Deep {
-		limit = collectorTimeout
+	limit := collectorTimeout
+	if d.Deep && isLate(c) { // the scan of the files; the others do the same work in both audits
+		limit = DeepTimeout
 	}
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()

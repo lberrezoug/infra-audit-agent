@@ -64,8 +64,11 @@ var (
 	// type the end of such a line, then again in the request.
 	fileError = regexp.MustCompile(`: \*\d+ (?:open|stat|lstat|opendir|realpath|access)[^" ]* "`)
 	failedNo  = regexp.MustCompile(` failed \((\d+): `)
-	fpmKinds  = []logKind{{"php_pool_full", regexp.MustCompile(`server reached (?:pm\.)?max_children setting`)}}
-	dbKinds   = []logKind{
+	// The first code of an Apache line is its own; the text after it often quotes the
+	// address asked for. Only AH01071 is followed by what PHP wrote.
+	apacheCode = regexp.MustCompile(`AH\d{5}: `)
+	fpmKinds   = []logKind{{"php_pool_full", regexp.MustCompile(`server reached (?:pm\.)?max_children setting`)}}
+	dbKinds    = []logKind{
 		{"db_corrupt", regexp.MustCompile(`(?i)is marked as crashed|database page corruption|index for table .* is corrupt`)},
 		{"disk_full", regexp.MustCompile(`(?i)no space left on device|errno: 28\b|Disk full`)},
 		{"db_connections", regexp.MustCompile(`(?i)too many connections`)},
@@ -224,8 +227,15 @@ func (s *logScan) file(ctx context.Context, fsys fs.FS, name, site string, kinds
 	}
 }
 
+// cutLine is where nginx cuts an error (2048 bytes in all): the number of the
+// error comes last, so it may be missing from such a line.
+const cutLine = 1900
+
 func (s *logScan) add(line, site string, at time.Time, kinds []logKind) {
 	if at := fileError.FindStringIndex(line); at != nil {
+		if len(line) >= cutLine {
+			return
+		}
 		// Only the number of the error is kept, when every one in the line is the same.
 		all := failedNo.FindAllStringSubmatch(line[at[1]:], -1)
 		for _, m := range all {
@@ -244,7 +254,14 @@ func (s *logScan) add(line, site string, at time.Time, kinds []logKind) {
 			line = line[:i]
 		}
 	}
+	own := line
+	if code := apacheCode.FindStringIndex(line); code != nil && line[code[0]:code[1]] != "AH01071: " {
+		own = line[:code[1]]
+	}
 	for _, k := range kinds {
+		if k.kind != "" {
+			line = own
+		}
 		if !k.re.MatchString(line) {
 			continue
 		}

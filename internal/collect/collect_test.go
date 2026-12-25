@@ -162,6 +162,32 @@ func TestACollectorThatNeverEndsCostsOnlyItsSection(t *testing.T) {
 	}
 }
 
+func TestAStuckCollectorDoesNotTakeTheDayOfADeepAudit(t *testing.T) {
+	defer func(a, b time.Duration) { collectorTimeout, stopGrace = a, b }(collectorTimeout, stopGrace)
+	collectorTimeout, stopGrace = 20*time.Millisecond, 20*time.Millisecond
+	s := stuck{stub{name: "a", applies: true}, make(chan struct{})}
+	defer close(s.until)
+	slow := lateSlow{stub{name: "integrity", applies: true}}
+	d := Run(context.Background(), Deps{Deep: true, Run: runner.NewFake(nil), FS: fstest.MapFS{}}, []Collector{s, slow}, Env{})
+	if d.Sections["a"].Status != report.StatusUnknown || d.Sections["integrity"].Status != report.StatusOK {
+		t.Fatalf("%+v", d.Sections)
+	}
+}
+
+// lateSlow needs more than the time of an ordinary collector.
+type lateSlow struct{ stub }
+
+func (lateSlow) Late() bool { return true }
+
+func (lateSlow) Collect(ctx context.Context, _ Deps) (map[string]any, error) {
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-time.After(100 * time.Millisecond):
+		return map[string]any{}, nil
+	}
+}
+
 func TestTheEndOfTheAuditIsBoundedForAllTogether(t *testing.T) {
 	defer func(a time.Duration) { lastGrace = a }(lastGrace)
 	lastGrace = 50 * time.Millisecond

@@ -68,7 +68,7 @@ func plainBackups(ctx context.Context, d collect.Deps, now time.Time) (map[strin
 		return f, collect.Partial("some backup folders could not be read entirely")
 	}
 	if !scheduled && !sure {
-		return f, collect.Partial("some scheduled tasks could not be read")
+		return f, collect.Partial("some scheduled tasks could not be read, or one user has a backup job of their own: whether it saves the server is not known")
 	}
 	return f, nil
 }

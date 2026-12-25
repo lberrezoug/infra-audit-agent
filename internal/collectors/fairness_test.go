@@ -81,6 +81,11 @@ func TestOnlyAFileOfRootIsALog(t *testing.T) {
 			t.Errorf("%s: %d logs, want %d", name, logs, c.logs)
 		}
 	}
+	// The site replaced its folder by a link to one where root wrote a file of the same name.
+	m := fstest.MapFS{"var/www/vhosts/shop.example/logs": {Mode: fs.ModeSymlink, Data: []byte("../../../log/x")}, "var/log/x/access_log": {Mode: 0o644, Sys: &syscall.Stat_t{}}}
+	if _, logs := malwareDetails(m, list); logs != 0 {
+		t.Error("a folder replaced by a link is followed")
+	}
 }
 
 func TestAnAddressCannotForgeAnError(t *testing.T) {

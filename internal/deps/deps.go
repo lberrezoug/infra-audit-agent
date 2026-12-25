@@ -121,11 +121,11 @@ func Composer(lock, installed []byte) Result {
 		Notify  string `json:"notification-url"`
 	}
 	var packages, packagesDev []entry
-	found, count := false, 0
+	count := 0
 	list := func(into *[]entry) func(*json.Decoder) error {
 		return func(dec *json.Decoder) error {
-			*into = nil
-			return eachItem(dec, '[', func(string) error {
+			*into = []entry{}
+			err := eachItem(dec, '[', func(string) error {
 				if count++; count > MaxPackages {
 					return errTooMany
 				}
@@ -136,16 +136,21 @@ func Composer(lock, installed []byte) Result {
 				*into = append(*into, e)
 				return nil
 			})
+			if errors.Is(err, errNull) {
+				*into = nil
+				return nil
+			}
+			return err
 		}
 	}
 	err := topLevel(lock, map[string]func(*json.Decoder) error{
-		"packages":     func(dec *json.Decoder) error { found = true; return list(&packages)(dec) },
+		"packages":     list(&packages),
 		"packages-dev": list(&packagesDev),
 	})
 	switch {
 	case errors.Is(err, errTooMany):
 		return failed(eco, StatusTooLarge)
-	case err != nil || !found:
+	case err != nil || packages == nil:
 		return failed(eco, StatusInvalid)
 	}
 	c := newCollector(eco)
@@ -310,7 +315,10 @@ func topLevel(b []byte, read map[string]func(*json.Decoder) error) error {
 	})
 }
 
-// eachItem goes through an object or a list (nothing for null); fn reads the
+// errNull: the value is null where an object or a list is expected.
+var errNull = errors.New("null")
+
+// eachItem goes through an object or a list; fn reads the
 // value from the decoder. key is empty in a list.
 func eachItem(dec *json.Decoder, open json.Delim, fn func(key string) error) error {
 	start, err := dec.Token()
@@ -318,7 +326,7 @@ func eachItem(dec *json.Decoder, open json.Delim, fn func(key string) error) err
 		return err
 	}
 	if start == nil {
-		return nil
+		return errNull
 	}
 	if start != open {
 		return errors.New("unexpected type")
@@ -355,6 +363,9 @@ func npmEntries(dec *json.Decoder) (map[string]npmEntry, error) {
 		out[key] = e
 		return nil
 	})
+	if errors.Is(err, errNull) {
+		return nil, nil
+	}
 	return out, err
 }
 

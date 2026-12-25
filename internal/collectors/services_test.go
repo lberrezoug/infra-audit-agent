@@ -200,6 +200,32 @@ not a dated line PHP Fatal error: x
 	}
 }
 
+func TestAVisitorCannotForgeAnErrorOfTheSite(t *testing.T) {
+	apache := "[Fri Dec 25 10:00:00.000000 2026] [authz_core:error] [pid 1:tid 2] "
+	for line, want := range map[string]string{
+		apache + "[client 192.0.2.1:1] AH01630: client denied by server configuration: /x/.htAH01079: y":                               "",
+		apache + "[client 192.0.2.1:1] AH01630: client denied by server configuration: /x/.htNo space left on device":                  "",
+		apache + "[client 192.0.2.1:1] AH01797: client denied by server configuration: /x/PHP message: PHP Fatal error: x":             "",
+		apache + "[client 192.0.2.1:1] AH01264: script not found or unable to stat: /x/AH01079: y":                                     "",
+		apache + "(28)No space left on device: [client 192.0.2.1:1] AH00132: file permissions deny server access: /x/y":                "disk_full",
+		apache + "[client 192.0.2.1:1] AH01079: failed to make connection to backend: httpd-UDS":                                       "php_unreachable",
+		apache + "[client 192.0.2.1:1] AH01071: Got error 'PHP message: PHP Fatal error:  Uncaught Error: x'":                          "php_fatal",
+		apache + "[client 192.0.2.1:1] PHP Fatal error:  Uncaught Error: x":                                                            "php_fatal",
+		`2026/12/25 10:00:00 [error] 1#1: *1 open() "/x/` + strings.Repeat("a", 1900) + `" failed (28: No space left on device)" ...`:  "",
+		`2026/12/25 10:00:00 [error] 1#1: *1 open() "/x/a" failed (28: No space left on device), client: 192.0.2.1, request: "GET /a"`: "disk_full",
+	} {
+		s := &logScan{rows: map[logKey]*logCount{}}
+		s.add(line, "a.test", time.Now(), webKinds)
+		got := ""
+		for k := range s.rows {
+			got = k.kind
+		}
+		if got != want {
+			t.Errorf("%.160s: %q, want %q", line, got, want)
+		}
+	}
+}
+
 func TestLogTimes(t *testing.T) {
 	for _, l := range []string{"[Thu Dec 24 00:00:13.379963 2026] [ssl:warn] x", "[Thu Dec  3 00:00:13 2026] [ssl:warn] x", "2026/12/08 16:04:08 [error] x", "[23-Dec-2026 08:00:00] NOTICE: x", "2026-12-23  7:00:00 0 [Note] x", "2026-12-24T12:40:01.123456Z 0 [ERROR] [MY-010119] x", "161224 12:40:01 [ERROR] x", "[24-Dec-2026 12:40:01.123456] WARNING: x"} {
 		if _, ok := logTime(l); !ok {

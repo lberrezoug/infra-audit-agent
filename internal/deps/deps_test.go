@@ -252,7 +252,18 @@ func TestALockFileOfEmptyEntriesIsNotKeptInMemory(t *testing.T) {
 	if used := (after.TotalAlloc - before.TotalAlloc) >> 20; used > 150 {
 		t.Errorf("%d MB allocated", used)
 	}
-	if r := Composer([]byte(`{"packages":null}`), nil); r.Status == StatusTooLarge {
+	for _, lock := range []string{`{"lockfileVersion":3,"packages":null}`, `{"lockfileVersion":1,"dependencies":null}`, `null`} {
+		if r := NPM([]byte(lock), nil); r.Status != StatusInvalid {
+			t.Errorf("%s: %s", lock, r.Status)
+		}
+	}
+	if r := NPM([]byte(`{"lockfileVersion":3,"packages":{}}`), nil); r.Status != StatusOK {
+		t.Errorf("empty: %s", r.Status)
+	}
+	if r := Composer([]byte(`{"packages":[],"packages-dev":null}`), nil); r.Status != StatusOK {
+		t.Errorf("empty: %s", r.Status)
+	}
+	if r := Composer([]byte(`{"packages":null}`), nil); r.Status != StatusInvalid {
 		t.Errorf("null: %s", r.Status)
 	}
 }

@@ -157,18 +157,38 @@ func commentsOnly(b []byte) bool {
 const blobText = 1000
 
 // decodedBlob finds a long encoded literal and a decoding call on the same
-// line. One pass over the file, whatever it holds.
+// line; a call written over several lines ("eval", then its parenthesis) counts
+// as one. One pass over the file, whatever it holds.
 func decodedBlob(b []byte) bool {
-	for len(b) > 0 {
-		line := b
-		if i := bytes.IndexByte(b, '\n'); i >= 0 {
-			line, b = b[:i], b[i+1:]
-		} else {
-			b = nil
+	from := 0
+	next := func() (start, end int) { // the next call, after the last one
+		loc := decodeCall.FindIndex(b[from:])
+		if loc == nil {
+			return len(b), len(b)
 		}
-		if longRun(line) && decodeCall.Match(line) {
+		start, end = from+loc[0], from+loc[1]
+		from = end
+		return start, end
+	}
+	lineEnd := func(pos int) int {
+		if i := bytes.IndexByte(b[pos:], '\n'); i >= 0 {
+			return pos + i
+		}
+		return len(b)
+	}
+	start, stop := next()
+	for pos := 0; start < len(b); {
+		end, call := lineEnd(pos), false
+		for start < end {
+			if call = true; stop > end {
+				end = lineEnd(stop)
+			}
+			start, stop = next()
+		}
+		if call && longRun(b[pos:end]) {
 			return true
 		}
+		pos = end + 1
 	}
 	return false
 }
@@ -289,6 +309,7 @@ func Folders(ctx context.Context, fsys fs.FS, now time.Time, l Limits, folders [
 	sites := map[string]*Site{}
 	total, done := len(folders), 0
 	cut := map[int]bool{}
+	first := map[int]*Site{} // what the first pass found in the sites it did not finish
 	turn := make([]int, total)
 	for i := range turn {
 		turn[i] = i
@@ -300,7 +321,7 @@ func Folders(ctx context.Context, fsys fs.FS, now time.Time, l Limits, folders [
 			r := one(sctx, fsys, now, l, folders[i])
 			cancel()
 			if r.status == StatusTimeout && pass == 1 && ctx.Err() == nil {
-				again = append(again, i)
+				again, first[i] = append(again, i), r.site
 				continue
 			}
 			res.FilesScanned += r.files
@@ -313,6 +334,10 @@ func Folders(ctx context.Context, fsys fs.FS, now time.Time, l Limits, folders [
 				continue
 			}
 			// What the stopped one already found is certain; without finding it is only counted.
+			// The second pass may have had less time than the first.
+			if first[i] != nil {
+				r.site.atLeast(first[i])
+			}
 			if r.site.Suspicious+r.site.ImagesWithPHP+r.site.PHPInStaticDirs > 0 {
 				merge(sites, r.site)
 			}
@@ -510,6 +535,19 @@ func hidesFiles(fsys fs.FS, dir, p string) bool {
 
 // merge adds the counters of one directory to its site ("other" gathers
 // the directories whose name is not a domain).
+// atLeast raises what a reading stopped early found to what another reading of
+// the same site had found: both started from the same place.
+func (s *Site) atLeast(o *Site) {
+	s.PHPFiles = max(s.PHPFiles, o.PHPFiles)
+	s.Suspicious = max(s.Suspicious, o.Suspicious)
+	s.SuspiciousRecent = max(s.SuspiciousRecent, o.SuspiciousRecent)
+	s.ImagesWithPHP = max(s.ImagesWithPHP, o.ImagesWithPHP)
+	s.PHPInStaticDirs = max(s.PHPInStaticDirs, o.PHPInStaticDirs)
+	s.SkippedLarge = max(s.SkippedLarge, o.SkippedLarge)
+	s.ImagesInPart = max(s.ImagesInPart, o.ImagesInPart)
+	s.Unreadable = max(s.Unreadable, o.Unreadable)
+}
+
 func merge(sites map[string]*Site, s *Site) {
 	t := sites[s.Domain]
 	if t == nil {

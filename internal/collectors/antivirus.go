@@ -12,6 +12,7 @@ import (
 
 	"agent/internal/collect"
 	"agent/internal/runner"
+	"agent/internal/safefs"
 )
 
 // everySite is the path of a scan of all the sites (seen on two Plesk servers).
@@ -34,9 +35,14 @@ var (
 
 // writtenByRoot is true for a regular file that only root can write, as the logs
 // of a site are on Plesk (their folder belongs to the site, the files do not): a
-// file of the customer under the same name is not a log.
+// file of the customer under the same name is not a log, nor one reached through a
+// folder replaced by a link.
 func writtenByRoot(fsys fs.FS, name string) bool {
-	info, err := fs.Lstat(fsys, strings.TrimPrefix(name, "/"))
+	name = strings.TrimPrefix(name, "/")
+	if !safefs.IsRealDir(fsys, path.Dir(name)) {
+		return false
+	}
+	info, err := fs.Lstat(fsys, name)
 	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o022 != 0 {
 		return false
 	}

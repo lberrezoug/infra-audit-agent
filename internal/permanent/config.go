@@ -129,6 +129,9 @@ func (p Paths) LoadState() State {
 // clock back by a few seconds now and then.
 const clockStep = time.Hour
 
+// MaxUpdateWait is the longest wait before a failed update is tried again.
+const MaxUpdateWait = 24 * time.Hour
+
 // ForgetFuture drops the dates well after now: the clock was wrong when they were
 // written, and no audit would run until then.
 func (s *State) ForgetFuture(now time.Time) {
@@ -136,6 +139,9 @@ func (s *State) ForgetFuture(now time.Time) {
 		if t.After(now.Add(clockStep)) {
 			*t = time.Time{}
 		}
+	}
+	if s.UpdateNext.After(now.Add(MaxUpdateWait + clockStep)) {
+		s.UpdateNext = time.Time{}
 	}
 }
 

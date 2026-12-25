@@ -116,6 +116,7 @@ func sieveRedirects(script string) (domains []string, ok bool) {
 		}
 		// Tags (":copy", ":notify ...") come first; the target is the last string.
 		target, found, ended := "", false, false
+		method := true // whether the last string is the method of "notify", not the value of a tag
 		for i++; i < len(toks); i++ {
 			if !toks[i].str && toks[i].text == ";" {
 				ended = true
@@ -123,12 +124,18 @@ func sieveRedirects(script string) (domains []string, ok bool) {
 			}
 			if toks[i].str {
 				target, found = toks[i].text, true
+				before := toks[i-1]
+				method = before.str || before.text == "]" || strings.EqualFold(before.text, "notify")
 			}
 		}
 		if !found || !ended {
 			return nil, false
 		}
 		if strings.Contains(target, "${") { // RFC 5229 variable: target unknown
+			ok = false
+			continue
+		}
+		if notify && !method { // the draft: ":method", ":options" and no address of its own
 			ok = false
 			continue
 		}
@@ -160,7 +167,12 @@ func notifyDomains(method string) (domains []string, ok bool) {
 	to, query, _ := strings.Cut(rest, "?")
 	list := strings.Split(to, ",")
 	for _, field := range strings.Split(query, "&") { // "?to=" and "?cc=" add addresses
-		if k, v, _ := strings.Cut(field, "="); strings.EqualFold(k, "to") || strings.EqualFold(k, "cc") || strings.EqualFold(k, "bcc") {
+		k, v, _ := strings.Cut(field, "=")
+		k, err := url.PathUnescape(k)
+		if err != nil {
+			return nil, false
+		}
+		if strings.EqualFold(k, "to") || strings.EqualFold(k, "cc") || strings.EqualFold(k, "bcc") {
 			list = append(list, strings.Split(v, ",")...)
 		}
 	}

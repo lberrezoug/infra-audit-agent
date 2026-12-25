@@ -39,9 +39,17 @@ func (Apps) Collect(ctx context.Context, d collect.Deps) (map[string]any, error)
 	}
 	laravel := []any{}
 	apps, cut, ok := findLaravel(ctx, d.FS)
+	nodes, nodeErr := run(ctx, d, "node-list")
 	probes := newAppProbes(ctx) // after the search: it must not take their time
 	defer probes.end()
-	probes.share(apps)
+	folders := map[string]bool{} // of the sites that hold applications
+	for _, app := range apps {
+		folders[vhostFolder(app)] = true
+	}
+	for _, dom := range nodeDomains(nodes) {
+		folders[sites[dom].customer(dom)] = true
+	}
+	probes.share(len(folders))
 	packages := packageBudget{used: map[string]int{}}
 	for _, app := range apps {
 		if ctx.Err() != nil {
@@ -55,7 +63,7 @@ func (Apps) Collect(ctx context.Context, d collect.Deps) (map[string]any, error)
 				l["version"] = v
 			}
 		}
-		l["deps"] = packages.keep(vhostFolder(app), deps.ReadComposer(d.FS, app)).Facts()
+		packages.put(l, vhostFolder(app), deps.ReadComposer(d.FS, app))
 		if b, err := safefs.ReadFile(d.FS, app+"/.env", 256<<10); err == nil {
 			env := readEnv(b)
 			if t := envToken(env["APP_ENV"]); t != "" {
@@ -96,24 +104,19 @@ func (Apps) Collect(ctx context.Context, d collect.Deps) (map[string]any, error)
 	} else {
 		notes = append(notes, "Laravel applications could not all be searched") // left out: unknown
 	}
-	out, err := run(ctx, d, "node-list")
-	if err != nil {
+	if nodeErr != nil {
 		notes = append(notes, "Node.js applications could not be listed") // left out: unknown
 		return f, collect.Partial(notes...)
 	}
 	node := []any{}
-	for _, l := range strings.Split(string(out), "\n")[1:] {
-		fl := strings.Fields(l)
-		if len(fl) == 0 {
-			continue
-		}
-		n := map[string]any{"domain": fl[0]}
-		if info, err := run(ctx, d, "node-info", fl[0]); err == nil {
+	for _, dom := range nodeDomains(nodes) {
+		n := map[string]any{"domain": dom}
+		if info, err := run(ctx, d, "node-info", dom); err == nil {
 			kv := colonPairs(info)
 			n["version"], n["mode"], n["enabled"] = kv["Version"], kv["Mode"], kv["Node.js"] == "enabled"
 			n["doc_root_is_app_root"] = kv["Document root"] != "" && kv["Document root"] == kv["Application root"]
-			n["deps"] = packages.keep(vhostFolder(sites[fl[0]].root), nodeDeps(d, sites[fl[0]].root, kv["Document root"], kv["Application root"])).Facts()
-			n["exposed_files"] = probes.exposed(d, sites[fl[0]], fl[0], exposure.Node(kv["Startup file"]))
+			packages.put(n, sites[dom].customer(dom), nodeDeps(d, sites[dom].root, kv["Document root"], kv["Application root"]))
+			n["exposed_files"] = probes.exposed(d, sites[dom], dom, exposure.Node(kv["Startup file"]))
 		}
 		node = append(node, n)
 	}
@@ -130,6 +133,26 @@ type hostedSite struct {
 	ip      string // address the site is served on
 	hosting string // "physical", "none" (forwarding or no hosting) or "unknown"
 	ssl     bool
+}
+
+// customer is the folder that holds the site, which its owner may share between
+// many domains, or the domain when it is not known.
+func (s hostedSite) customer(dom string) string {
+	if f := vhostFolder(s.root); f != "" {
+		return f
+	}
+	return dom
+}
+
+// nodeDomains reads the first column of "node-list", below its title.
+func nodeDomains(out []byte) []string {
+	var domains []string
+	for _, l := range strings.Split(string(out), "\n")[1:] {
+		if fl := strings.Fields(l); len(fl) > 0 {
+			domains = append(domains, fl[0])
+		}
+	}
+	return domains
 }
 
 // hostedSites returns what Plesk says of every hosted domain, and the
@@ -238,20 +261,55 @@ func vhostFolder(p string) string {
 
 // packageBudget bounds the packages held in memory for all the applications.
 type packageBudget struct {
-	used map[string]int // per site folder
-	all  int
+	used  map[string]int // per site folder
+	all   int
+	lists []heldList
 }
 
-// keep returns r, or the status "too_large" without its list once the site or
-// the server has used its room.
-func (b *packageBudget) keep(site string, r deps.Result) deps.Result {
+type heldList struct {
+	site, eco string
+	app       map[string]any
+}
+
+// put writes r as the "deps" of app, or the status "too_large" without its list
+// once the site has used its room. When the server has used its own, the site with
+// the most packages gives its lists up, whatever its place in the order.
+func (b *packageBudget) put(app map[string]any, site string, r deps.Result) {
 	n := len(r.Packages)
-	if b.used[site]+n > maxSitePackages || b.all+n > maxAllPackages {
-		return deps.Result{Status: deps.StatusTooLarge, Ecosystem: r.Ecosystem}
+	if b.used[site]+n > maxSitePackages {
+		app["deps"] = tooManyPackages(r.Ecosystem)
+		return
+	}
+	app["deps"] = r.Facts()
+	if n == 0 {
+		return
 	}
 	b.used[site] += n
 	b.all += n
-	return r
+	b.lists = append(b.lists, heldList{site, r.Ecosystem, app})
+	for b.all > maxAllPackages {
+		most := ""
+		for _, l := range b.lists {
+			if used := b.used[l.site]; most == "" || used > b.used[most] {
+				most = l.site
+			}
+		}
+		kept := b.lists[:0]
+		for _, l := range b.lists {
+			if l.site == most {
+				l.app["deps"] = tooManyPackages(l.eco)
+			} else {
+				kept = append(kept, l)
+			}
+		}
+		b.lists = kept
+		b.all -= b.used[most]
+		b.used[most] = maxSitePackages // nothing more for this one
+	}
+}
+
+func tooManyPackages(eco string) map[string]any {
+	return deps.Result{Status: deps.StatusTooLarge, Ecosystem: eco}.Facts()
 }
 
 // findLaravel looks for Laravel projects (an "artisan" file) two or three
@@ -337,25 +395,21 @@ func readEnv(b []byte) map[string]string {
 // number of them, and the sections that follow need their share of the audit.
 var (
 	appsBudget    = 5 * time.Minute
-	appSiteBudget = siteBudget // for all the applications of one site
+	appSiteBudget = siteBudget // for all the applications of one domain
 )
 
 type appProbes struct {
-	ctx  context.Context
-	end  context.CancelFunc
-	used map[string]time.Duration
-	site time.Duration // for all the applications of one site
-	cut  bool          // an application was left out
+	ctx      context.Context
+	end      context.CancelFunc
+	used     map[string]time.Duration // per domain
+	spent    map[string]time.Duration // per customer
+	customer time.Duration            // for all the domains of one customer
+	cut      bool                     // an application was left out
 }
 
-// share divides the time between the sites that hold applications.
-func (p *appProbes) share(apps []string) {
-	folders := map[string]bool{}
-	for _, a := range apps {
-		folders[vhostFolder(a)] = true
-	}
-	p.site = fairShare(appsBudget, len(folders), appSiteBudget)
-}
+// share divides the time between n customers that hold applications: one of them
+// may own any number of slow domains.
+func (p *appProbes) share(n int) { p.customer = fairShare(appsBudget, n, appsBudget) }
 
 // fairShare is the part of the time left that one of n sites may use: at least
 // a few seconds, at most limit.
@@ -368,12 +422,13 @@ const minSiteShare = 8 * time.Second
 
 func newAppProbes(ctx context.Context) *appProbes {
 	ctx, end := context.WithTimeout(ctx, appsBudget)
-	return &appProbes{ctx: ctx, end: end, used: map[string]time.Duration{}, site: appSiteBudget}
+	return &appProbes{ctx: ctx, end: end, used: map[string]time.Duration{}, spent: map[string]time.Duration{}, customer: appsBudget}
 }
 
 // exposed probes within the time left for the site; nil means unknown.
 func (p *appProbes) exposed(d collect.Deps, site hostedSite, dom string, checks []exposure.Check) []any {
-	left := p.site - p.used[dom]
+	customer := site.customer(dom)
+	left := min(appSiteBudget-p.used[dom], p.customer-p.spent[customer])
 	if left <= 0 || p.ctx.Err() != nil {
 		p.cut = true
 		return nil
@@ -383,6 +438,7 @@ func (p *appProbes) exposed(d collect.Deps, site hostedSite, dom string, checks 
 	start := time.Now()
 	out := exposed(ctx, d, site, dom, checks)
 	p.used[dom] += time.Since(start)
+	p.spent[customer] += time.Since(start)
 	p.cut = p.cut || ctx.Err() != nil
 	return out
 }

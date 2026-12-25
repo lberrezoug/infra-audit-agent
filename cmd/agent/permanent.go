@@ -169,7 +169,7 @@ func tick(stdout, stderr io.Writer, env permEnv) int {
 			st.UpdateFails++
 			wait := map[int]time.Duration{1: time.Hour, 2: 6 * time.Hour}[st.UpdateFails]
 			if wait == 0 {
-				wait = 24 * time.Hour
+				wait = permanent.MaxUpdateWait
 			}
 			st.UpdateNext = now.Add(wait)
 			fmt.Fprintf(stderr, "update to %s refused or failed, version %s kept, next try after %s: %v\n", update, buildinfo.Version, wait, err)

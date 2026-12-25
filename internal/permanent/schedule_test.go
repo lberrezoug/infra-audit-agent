@@ -132,6 +132,12 @@ func TestADateInTheFutureIsForgotten(t *testing.T) {
 	past := now.Add(-time.Hour)
 	s := State{LastFull: now.AddDate(1, 0, 0), LastDeep: past}
 	s.ForgetFuture(now)
+	for wait, kept := range map[time.Duration]bool{MaxUpdateWait: true, 30 * 24 * time.Hour: false} {
+		u := State{UpdateNext: now.Add(wait)}
+		if u.ForgetFuture(now); u.UpdateNext.IsZero() == kept {
+			t.Errorf("update in %s: %s", wait, u.UpdateNext)
+		}
+	}
 	step := State{LastFull: now.Add(time.Minute)}
 	if step.ForgetFuture(now); step.LastFull.IsZero() {
 		t.Error("a small step of the clock would run a second audit")
