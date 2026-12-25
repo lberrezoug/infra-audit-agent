@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io/fs"
+	"maps"
 	"path"
 	"regexp"
 	"sort"
@@ -66,8 +67,9 @@ func (Apps) Collect(ctx context.Context, d collect.Deps) (map[string]any, error)
 		for _, dom := range sortedKeys(sites) {
 			site := sites[dom]
 			if root := site.root; root == app || root == app+"/public" {
-				l["domain"], l["public_root_ok"] = dom, root == app+"/public"
-				probes.add(l, site, dom, exposure.Laravel)
+				facts := map[string]any{"domain": dom, "public_root_ok": root == app+"/public"}
+				maps.Copy(l, facts)
+				probes.add(l, site, dom, exposure.Laravel, facts)
 				matched = true
 			}
 		}
@@ -75,7 +77,7 @@ func (Apps) Collect(ctx context.Context, d collect.Deps) (map[string]any, error)
 		// reachable under that path: its files are probed there.
 		if dom, sub := servedUnder(sites, app); !matched && dom != "" {
 			l["domain"], l["public_root_ok"], l["web_path"] = dom, false, siteText("path", sub)
-			probes.add(l, sites[dom], dom, exposure.Under(sub, exposure.Laravel))
+			probes.add(l, sites[dom], dom, exposure.Under(sub, exposure.Laravel), nil)
 		}
 		laravel = append(laravel, l)
 	}
@@ -103,7 +105,7 @@ func (Apps) Collect(ctx context.Context, d collect.Deps) (map[string]any, error)
 			n["version"], n["mode"], n["enabled"] = kv["Version"], kv["Mode"], kv["Node.js"] == "enabled"
 			n["doc_root_is_app_root"] = kv["Document root"] != "" && kv["Document root"] == kv["Application root"]
 			packages.put(n, sites[dom].customer(dom), nodeDeps(d, sites[dom].root, kv["Document root"], kv["Application root"]))
-			probes.add(n, sites[dom], dom, exposure.Node(kv["Startup file"]))
+			probes.add(n, sites[dom], dom, exposure.Node(kv["Startup file"]), nil)
 		}
 		node = append(node, n)
 	}
@@ -397,10 +399,21 @@ type appProbe struct {
 	site   hostedSite
 	domain string
 	checks []exposure.Check
+	facts  map[string]any // what goes with the result, when several domains serve the application
 }
 
-func (p *appProbes) add(app map[string]any, site hostedSite, dom string, checks []exposure.Check) {
-	*p = append(*p, appProbe{app, site, dom, checks})
+func (p *appProbes) add(app map[string]any, site hostedSite, dom string, checks []exposure.Check, facts map[string]any) {
+	*p = append(*p, appProbe{app, site, dom, checks, facts})
+}
+
+// keep writes what one domain shows. When several serve the application, the
+// worst one is told: files handed out, then unknown, then nothing found.
+func (a appProbe) keep(out []any) {
+	if before, seen := a.app["exposed_files"].([]any); seen && (len(before) > 0 || (before == nil && len(out) == 0)) {
+		return
+	}
+	a.app["exposed_files"] = out
+	maps.Copy(a.app, a.facts)
 }
 
 // run looks at one application of every customer, then at their second ones: a
@@ -417,15 +430,15 @@ func (p appProbes) run(ctx context.Context, d collect.Deps) bool {
 	used, all := map[string]time.Duration{}, true
 	for n, i := range inTurn(customers) {
 		a := p[i]
-		a.app["exposed_files"] = []any(nil)
 		left := min(appSiteBudget-used[a.domain], fairShare(time.Until(end), len(p)-n, appSiteBudget))
 		if left <= 0 || ctx.Err() != nil {
 			all = false
+			a.keep(nil)
 			continue
 		}
 		start := time.Now()
 		siteCtx, cancel := context.WithTimeout(ctx, left)
-		a.app["exposed_files"] = exposed(siteCtx, d, a.site, a.domain, a.checks)
+		a.keep(exposed(siteCtx, d, a.site, a.domain, a.checks))
 		all = all && siteCtx.Err() == nil
 		cancel()
 		used[a.domain] += time.Since(start)

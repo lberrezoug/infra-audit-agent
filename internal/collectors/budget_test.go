@@ -81,7 +81,7 @@ func TestACustomerWithManySlowSitesTakesNoTimeFromTheOthers(t *testing.T) {
 	var p appProbes
 	add := func(dom, folder string) map[string]any {
 		app := map[string]any{}
-		p.add(app, hostedSite{root: "var/www/vhosts/" + folder + "/" + dom, ip: "192.0.2.1"}, dom, nil)
+		p.add(app, hostedSite{root: "var/www/vhosts/" + folder + "/" + dom, ip: "192.0.2.1"}, dom, nil, nil)
 		return app
 	}
 	first := add("v1.test", "v.test")
@@ -96,6 +96,24 @@ func TestACustomerWithManySlowSitesTakesNoTimeFromTheOthers(t *testing.T) {
 	for i, app := range []map[string]any{first, second, third} {
 		if app["exposed_files"].([]any) == nil {
 			t.Errorf("site %d of the other customer was not looked at", i+1)
+		}
+	}
+}
+
+func TestTheWorstDomainOfAnApplicationIsTold(t *testing.T) {
+	files := []any{"/.env"}
+	for _, c := range []struct {
+		out  [][]any
+		want string
+	}{
+		{[][]any{files, {}}, "0 [/.env]"}, {[][]any{{}, files}, "1 [/.env]"}, {[][]any{files, nil}, "0 [/.env]"}, {[][]any{nil, {}}, "0 []"}, {[][]any{{}, nil}, "1 []"},
+	} {
+		app := map[string]any{}
+		for i, out := range c.out {
+			appProbe{app: app, facts: map[string]any{"domain": i}}.keep(out)
+		}
+		if got := fmt.Sprint(app["domain"], " ", app["exposed_files"]); got != c.want {
+			t.Errorf("%v: %s, want %s", c.out, got, c.want)
 		}
 	}
 }
