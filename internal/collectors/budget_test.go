@@ -73,10 +73,15 @@ func TestEveryCustomerIsLookedAtBeforeTheSecondDomainOfOne(t *testing.T) {
 	}
 	p := newAppProbes(context.Background())
 	defer p.end()
-	p.share(1)
-	p.spent["a.test"] = p.customer
-	if p.exposed(collect.Deps{}, hosted["a2.test"], "a2.test", nil); !p.cut {
-		t.Error("another domain of the same customer has its own time")
+	p.share(2)
+	first := p.room("a", appsBudget)
+	p.spent["a"] = first
+	if again := p.room("a", appsBudget-first); first != appsBudget/2 || again > 0 {
+		t.Errorf("one customer takes %v then %v, nothing is left for the other", first, again)
+	}
+	p.spent["d"] = time.Second // the other one was quick: its time is given back
+	if again := p.room("a", appsBudget-first-time.Second); again != appsBudget-first-time.Second {
+		t.Errorf("time nobody uses is lost: %v", again)
 	}
 }
 

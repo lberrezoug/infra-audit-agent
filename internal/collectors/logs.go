@@ -64,9 +64,9 @@ var (
 	// type the end of such a line, then again in the request.
 	fileError = regexp.MustCompile(`: \*\d+ (?:open|stat|lstat|opendir|realpath|access)[^" ]* "`)
 	failedNo  = regexp.MustCompile(` failed \((\d+): `)
-	// The first code of an Apache line is its own; the text after it often quotes the
-	// address asked for. Only AH01071 is followed by what PHP wrote.
-	apacheCode = regexp.MustCompile(`AH\d{5}: `)
+	// The code Apache writes after its fields is its own; the text after it often quotes
+	// the address asked for. Only AH01071 is followed by what PHP wrote.
+	apacheCode = regexp.MustCompile(`^(?:\[[^\]]*\] )+(?:\(\d+\)[^:]*: )?(?:\[[^\]]*\] )?AH\d{5}: `)
 	fpmKinds   = []logKind{{"php_pool_full", regexp.MustCompile(`server reached (?:pm\.)?max_children setting`)}}
 	dbKinds    = []logKind{
 		{"db_corrupt", regexp.MustCompile(`(?i)is marked as crashed|database page corruption|index for table .* is corrupt`)},
@@ -255,7 +255,7 @@ func (s *logScan) add(line, site string, at time.Time, kinds []logKind) {
 		}
 	}
 	own := line
-	if code := apacheCode.FindStringIndex(line); code != nil && line[code[0]:code[1]] != "AH01071: " {
+	if code := apacheCode.FindStringIndex(line); code != nil && !strings.HasSuffix(line[:code[1]], "AH01071: ") {
 		own = line[:code[1]]
 	}
 	for _, k := range kinds {

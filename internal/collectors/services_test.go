@@ -203,16 +203,17 @@ not a dated line PHP Fatal error: x
 func TestAVisitorCannotForgeAnErrorOfTheSite(t *testing.T) {
 	apache := "[Fri Dec 25 10:00:00.000000 2026] [authz_core:error] [pid 1:tid 2] "
 	for line, want := range map[string]string{
-		apache + "[client 192.0.2.1:1] AH01630: client denied by server configuration: /x/.htAH01079: y":                               "",
-		apache + "[client 192.0.2.1:1] AH01630: client denied by server configuration: /x/.htNo space left on device":                  "",
-		apache + "[client 192.0.2.1:1] AH01797: client denied by server configuration: /x/PHP message: PHP Fatal error: x":             "",
-		apache + "[client 192.0.2.1:1] AH01264: script not found or unable to stat: /x/AH01079: y":                                     "",
-		apache + "(28)No space left on device: [client 192.0.2.1:1] AH00132: file permissions deny server access: /x/y":                "disk_full",
-		apache + "[client 192.0.2.1:1] AH01079: failed to make connection to backend: httpd-UDS":                                       "php_unreachable",
-		apache + "[client 192.0.2.1:1] AH01071: Got error 'PHP message: PHP Fatal error:  Uncaught Error: x'":                          "php_fatal",
-		apache + "[client 192.0.2.1:1] PHP Fatal error:  Uncaught Error: x":                                                            "php_fatal",
-		`2026/12/25 10:00:00 [error] 1#1: *1 open() "/x/` + strings.Repeat("a", 1900) + `" failed (28: No space left on device)" ...`:  "",
-		`2026/12/25 10:00:00 [error] 1#1: *1 open() "/x/a" failed (28: No space left on device), client: 192.0.2.1, request: "GET /a"`: "disk_full",
+		apache + "[client 192.0.2.1:1] AH01630: client denied by server configuration: /x/.htAH01079: y":                                  "",
+		apache + "[client 192.0.2.1:1] AH01630: client denied by server configuration: /x/.htNo space left on device":                     "",
+		apache + "[client 192.0.2.1:1] AH01797: client denied by server configuration: /x/PHP message: PHP Fatal error: x":                "",
+		apache + "[client 192.0.2.1:1] AH01264: script not found or unable to stat: /x/AH01079: y":                                        "",
+		apache + "(28)No space left on device: [client 192.0.2.1:1] AH00132: file permissions deny server access: /x/y":                   "disk_full",
+		apache + "[client 192.0.2.1:1] AH01079: failed to make connection to backend: httpd-UDS":                                          "php_unreachable",
+		apache + "[client 192.0.2.1:1] AH01071: Got error 'PHP message: PHP Fatal error:  Uncaught Error: x'":                             "php_fatal",
+		apache + "[client 192.0.2.1:1] PHP Fatal error:  Uncaught Error: x":                                                               "php_fatal",
+		`2026/12/25 10:00:00 [error] 1#1: *1 FastCGI sent in stderr: "PHP message: login of AH99999: x PHP message: PHP Fatal error:  x"`: "php_fatal",
+		`2026/12/25 10:00:00 [error] 1#1: *1 open() "/x/` + strings.Repeat("a", 1900) + `" failed (28: No space left on device)" ...`:     "",
+		`2026/12/25 10:00:00 [error] 1#1: *1 open() "/x/a" failed (28: No space left on device), client: 192.0.2.1, request: "GET /a"`:    "disk_full",
 	} {
 		s := &logScan{rows: map[logKey]*logCount{}}
 		s.add(line, "a.test", time.Now(), webKinds)

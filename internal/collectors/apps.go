@@ -399,17 +399,28 @@ var (
 )
 
 type appProbes struct {
-	ctx      context.Context
-	end      context.CancelFunc
-	used     map[string]time.Duration // per domain
-	spent    map[string]time.Duration // per customer
-	customer time.Duration            // for all the domains of one customer
-	cut      bool                     // an application was left out
+	ctx       context.Context
+	end       context.CancelFunc
+	used      map[string]time.Duration // per domain
+	spent     map[string]time.Duration // per customer
+	customers int                      // that hold applications
+	cut       bool                     // an application was left out
 }
 
-// share divides the time between n customers that hold applications: one of them
-// may own any number of slow domains.
-func (p *appProbes) share(n int) { p.customer = fairShare(appsBudget, n, appsBudget) }
+// share says how many customers hold applications: one of them may own any
+// number of slow domains.
+func (p *appProbes) share(n int) { p.customers = n }
+
+// room is what a customer may still use of the time left: all of it but the equal
+// share of each customer not looked at yet, and always enough for a normal site.
+func (p *appProbes) room(customer string, left time.Duration) time.Duration {
+	waiting := p.customers - len(p.spent)
+	if _, seen := p.spent[customer]; !seen {
+		waiting--
+	}
+	kept := time.Duration(max(waiting, 0)) * (appsBudget / time.Duration(max(p.customers, 1)))
+	return max(left-kept, minSiteShare-p.spent[customer])
+}
 
 // fairShare is the part of the time left that one of n sites may use: at least
 // a few seconds, at most limit.
@@ -422,13 +433,16 @@ const minSiteShare = 8 * time.Second
 
 func newAppProbes(ctx context.Context) *appProbes {
 	ctx, end := context.WithTimeout(ctx, appsBudget)
-	return &appProbes{ctx: ctx, end: end, used: map[string]time.Duration{}, spent: map[string]time.Duration{}, customer: appsBudget}
+	return &appProbes{ctx: ctx, end: end, used: map[string]time.Duration{}, spent: map[string]time.Duration{}}
 }
 
 // exposed probes within the time left for the site; nil means unknown.
 func (p *appProbes) exposed(d collect.Deps, site hostedSite, dom string, checks []exposure.Check) []any {
 	customer := site.customer(dom)
-	left := min(appSiteBudget-p.used[dom], p.customer-p.spent[customer])
+	left := appSiteBudget - p.used[dom]
+	if end, ok := p.ctx.Deadline(); ok {
+		left = min(left, p.room(customer, time.Until(end)))
+	}
 	if left <= 0 || p.ctx.Err() != nil {
 		p.cut = true
 		return nil

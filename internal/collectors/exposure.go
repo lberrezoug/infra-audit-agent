@@ -123,7 +123,8 @@ func (Exposure) Collect(ctx context.Context, d collect.Deps) (map[string]any, er
 }
 
 // inTurn gives the order of the domains: the first one of every customer, then
-// the second ones. A customer with hundreds of slow domains delays only itself.
+// the second ones. A customer with hundreds of slow domains delays
+// the second try of the others at most.
 func inTurn(domains []string, hosted map[string]hostedSite) []int {
 	seen, rank, order := map[string]int{}, make([]int, len(domains)), make([]int, len(domains))
 	for i, dom := range domains {
