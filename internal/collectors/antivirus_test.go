@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
+	"syscall"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"agent/internal/runner"
@@ -28,7 +30,7 @@ func TestSiteLog(t *testing.T) {
 }
 
 func TestMalwareDetails(t *testing.T) {
-	items, logs := malwareDetails([]byte(`{"items": [
+	items, logs := malwareDetails(fstest.MapFS{"var/www/vhosts/shop.example/logs/access_log.processed": {Mode: 0o644, Sys: &syscall.Stat_t{}}}, []byte(`{"items": [
 		{"status": "found", "file": "/var/www/vhosts/shop.example/logs/access_log.processed", "type": "SMW-INJ-18355-php.bkdr.upldr-8"},
 		{"status": "found", "file": "/var/www/vhosts/shop.example/httpdocs/x.php", "type": "bad signature <b>"},
 		{"status": "found", "file": "/tmp/x", "type": "SMW-1"},

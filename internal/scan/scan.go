@@ -35,10 +35,11 @@ const (
 	StatusNoSite Status = "no_site"
 )
 
-// Limits bound one scan.
+// Limits bound the scan of each site: the files of one never take the place of
+// the others.
 type Limits struct {
 	MaxFiles     int   // entries visited
-	MaxBytes     int64 // bytes read in total
+	MaxBytes     int64 // bytes read
 	MaxFileBytes int64 // of a larger file, only the first and last halves of this are read
 	// MaxImageBytes is the same for images: code hidden in an image sits at
 	// its start (metadata) or at its end (appended), never in the middle.
@@ -64,6 +65,7 @@ type Site struct {
 	ImagesWithPHP    int    `json:"images_with_php"`
 	PHPInStaticDirs  int    `json:"php_in_static_dirs"` // PHP under uploads, images or css
 	SkippedLarge     int    `json:"skipped_large"`      // read in part (head and tail)
+	ImagesInPart     int    `json:"images_in_part"`     // large images, read at both ends
 	Unreadable       int    `json:"unreadable"`         // files or directories that could not be read
 }
 
@@ -73,8 +75,8 @@ type Result struct {
 	FilesScanned int    `json:"files_scanned"`
 	BytesRead    int64  `json:"bytes_read"`
 	Sites        []Site `json:"sites,omitempty"`
-	// NotScanned counts the sites left when the scan stopped (limit or time):
-	// Sites then holds only the sites scanned to the end.
+	// NotScanned counts the sites not read to the end (limit or time): what was
+	// found in them is in Sites, nothing found there proves nothing.
 	NotScanned int `json:"not_scanned,omitempty"`
 	// NotScannedSites names them (directories whose name is a domain).
 	NotScannedSites []string `json:"not_scanned_sites,omitempty"`
@@ -92,15 +94,10 @@ var (
 	// is common in healthy code.
 	decodeEval = regexp.MustCompile(`(?i)\b(eval|assert)\s*\(\s*@?\s*(base64_decode|gzinflate|gzuncompress|gzdecode|str_rot13|strrev|hex2bin|convert_uudecode)\s*\(`)
 	inputExec  = regexp.MustCompile(`(?i)\b(eval|assert|system|exec|passthru|shell_exec|popen|proc_open|create_function)\s*\(\s*@?\s*(stripslashes\s*\(\s*)?\$_(GET|POST|REQUEST|COOKIE|SERVER)\b`)
-	// A long encoded literal and a decoding call on the same line.
-	blobLine  = regexp.MustCompile(`(?im)^.*\b(eval|base64_decode|gzinflate|gzuncompress|str_rot13)\s*\(.*[A-Za-z0-9+/]{1000}.*$|^.*[A-Za-z0-9+/]{1000}.*\b(eval|base64_decode|gzinflate|gzuncompress|str_rot13)\s*\(.*$`)
-	longBlob  = regexp.MustCompile(`[A-Za-z0-9+/]{1000}`)
-	includeRe = regexp.MustCompile(`(?i)^\s*(?:include|require)(?:_once)?\b`)
-	phpOpen   = regexp.MustCompile(`(?i)<\?php\s`)
+	decodeCall = regexp.MustCompile(`(?i)\b(eval|base64_decode|gzinflate|gzuncompress|str_rot13)\s*\(`)
+	includeRe  = regexp.MustCompile(`(?i)^\s*(?:include|require)(?:_once)?\b`)
+	phpOpen    = regexp.MustCompile(`(?i)<\?php\s`)
 
-	// A file that only holds comments ("Silence is golden"), put by many
-	// plugins in every folder to stop directory listings.
-	commentOnly = regexp.MustCompile(`^\s*<\?php\s*(//[^\n]*\s*|#[^\n]*\s*|/\*[\s\S]*?\*/\s*)*(\?>\s*)?$`)
 	// A data file guarded by an exit, as security plugins keep their logs.
 	exitGuard = regexp.MustCompile(`^\s*<\?php\s*(exit|die)\s*(\(\s*[0-9]*\s*\))?\s*;?\s*\?>`)
 )
@@ -108,12 +105,85 @@ var (
 // harmless reports whether PHP in a static folder is one of the known
 // healthy forms: comments only, or data behind an exit with no other code.
 func harmless(b []byte) bool {
-	// A "//" or "#" comment ends at "?>": a second "<?" would be code.
-	if bytes.Count(b, []byte("<?")) == 1 && commentOnly.Match(b) {
+	if commentsOnly(b) {
 		return true
 	}
 	loc := exitGuard.FindIndex(b)
 	return loc != nil && !bytes.Contains(b[loc[1]:], []byte("<?"))
+}
+
+const phpSpace = " \t\r\n\v\f"
+
+// commentsOnly recognises a file that only holds comments ("Silence is
+// golden"), put by many plugins in every folder to stop directory listings. It
+// reads like PHP does: a block comment ends at the first "*/", a line comment at
+// the end of the line (a carriage return is one) or at "?>".
+func commentsOnly(b []byte) bool {
+	b, ok := bytes.CutPrefix(bytes.TrimLeft(b, phpSpace), []byte("<?php"))
+	if !ok {
+		return false
+	}
+	for {
+		b = bytes.TrimLeft(b, phpSpace)
+		switch {
+		case len(b) == 0:
+			return true
+		case bytes.HasPrefix(b, []byte("?>")):
+			return len(bytes.TrimLeft(b[2:], phpSpace)) == 0
+		case bytes.HasPrefix(b, []byte("/*")):
+			end := bytes.Index(b[2:], []byte("*/"))
+			if end < 0 {
+				return false
+			}
+			b = b[2+end+2:]
+		case bytes.HasPrefix(b, []byte("//")) || b[0] == '#' && !bytes.HasPrefix(b, []byte("#[")): // "#[" is an attribute
+			end := bytes.IndexAny(b, "\r\n")
+			if tag := bytes.Index(b, []byte("?>")); tag >= 0 && (end < 0 || tag < end) {
+				end = tag
+			}
+			if end < 0 {
+				return true
+			}
+			b = b[end:]
+		default:
+			return false
+		}
+	}
+}
+
+// blobText is the length of an encoded literal that healthy code does not put
+// next to a decoding call.
+const blobText = 1000
+
+// decodedBlob finds a long encoded literal and a decoding call on the same
+// line. One pass over the file, whatever it holds.
+func decodedBlob(b []byte) bool {
+	for len(b) > 0 {
+		line := b
+		if i := bytes.IndexByte(b, '\n'); i >= 0 {
+			line, b = b[:i], b[i+1:]
+		} else {
+			b = nil
+		}
+		if longRun(line) && decodeCall.Match(line) {
+			return true
+		}
+	}
+	return false
+}
+
+func longRun(line []byte) bool {
+	n := 0
+	for _, c := range line {
+		if c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '+' || c == '/' {
+			if n++; n >= blobText {
+				return true
+			}
+		} else {
+			n = 0
+		}
+	}
+	return false
 }
 
 // staticDirs are folders that hold files for visitors, never code: PHP in
@@ -146,7 +216,7 @@ func IsPHP(name string) bool { return phpExt.MatchString(name) }
 
 // Suspicious reports whether PHP source looks like a web shell.
 func Suspicious(b []byte) bool {
-	return decodeEval.Match(b) || inputExec.Match(b) || (longBlob.Match(b) && blobLine.Match(b))
+	return decodeEval.Match(b) || inputExec.Match(b) || decodedBlob(b)
 }
 
 // PHPInImage reports whether an image holds PHP code. The short tag "<?=" alone
@@ -208,153 +278,188 @@ func Sites(ctx context.Context, fsys fs.FS, now time.Time, l Limits) Result {
 	return Folders(ctx, fsys, now, l, folders)
 }
 
-// Folders scans these directories, in order.
+// minShare is the least time given to a site at its turn.
+var minShare = 2 * time.Minute
+
+// Folders scans these directories, in order. Each one gets its share of the
+// time left; those that needed more are read again once the others are done.
 func Folders(ctx context.Context, fsys fs.FS, now time.Time, l Limits, folders []Folder) Result {
-	recent := now.AddDate(0, 0, -l.RecentDays)
 	res := Result{Status: StatusOK}
 	sites := map[string]*Site{}
-	visited := 0
-	total := len(folders)
-	left := total
-	for at, folder := range folders {
-		// Scanned into its own record, merged once the directory is done (or,
-		// when the scan stops inside it, merged only if it found something).
-		s := &Site{Domain: folder.Domain}
-		status := Status("")
-		// The walk hands files to a few readers: reading and matching is most
-		// of the time on a large server (all at low priority, like the agent).
-		type job struct {
-			p            string
-			isPHP, isImg bool
-		}
-		jobs := make(chan job, 64)
-		var mu sync.Mutex
-		var stop atomic.Bool
-		var wg sync.WaitGroup
-		for i := 0; i < Readers; i++ {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				for j := range jobs {
-					if stop.Load() || ctx.Err() != nil {
-						continue // drain the queue
-					}
-					limit := l.MaxFileBytes
-					if j.isImg && l.MaxImageBytes > 0 {
-						limit = l.MaxImageBytes
-					}
-					b, info, partial, err := read(fsys, j.p, limit)
-					var suspicious, image, static bool
-					if err == nil {
-						suspicious = j.isPHP && Suspicious(b)
-						image = j.isImg && PHPInImage(b)
-						static = j.isPHP && InStaticDir(strings.TrimPrefix(j.p, folder.Dir+"/")) && !harmless(b)
-					}
-					mu.Lock()
-					switch {
-					case err != nil:
-						s.Unreadable++ // a file that cannot be read, or that vanished
-					case stop.Load():
-					default:
-						if partial && !j.isImg { // images are read at both ends on purpose
-							s.SkippedLarge++
-						}
-						res.FilesScanned++
-						if res.BytesRead += int64(len(b)); res.BytesRead > l.MaxBytes {
-							status = StatusTooLarge
-							stop.Store(true)
-						}
-						if suspicious {
-							s.Suspicious++
-							if info.ModTime().After(recent) {
-								s.SuspiciousRecent++
-							}
-						}
-						if image {
-							s.ImagesWithPHP++
-						}
-						if static {
-							s.PHPInStaticDirs++
-						}
-					}
-					mu.Unlock()
+	total, done := len(folders), 0
+	cut := map[int]bool{}
+	turn := make([]int, total)
+	for i := range turn {
+		turn[i] = i
+	}
+	for pass := 1; pass <= 2; pass++ {
+		var again []int
+		for n, i := range turn {
+			sctx, cancel := share(ctx, len(turn)-n+len(again))
+			r := one(sctx, fsys, now, l, folders[i])
+			cancel()
+			if r.status == StatusTimeout && pass == 1 && ctx.Err() == nil {
+				again = append(again, i)
+				continue
+			}
+			res.FilesScanned += r.files
+			res.BytesRead += r.bytes
+			if r.status == "" {
+				merge(sites, r.site)
+				if done++; l.OnSite != nil {
+					l.OnSite(done, total, res.FilesScanned, res.BytesRead)
 				}
-			}()
+				continue
+			}
+			// What the stopped one already found is certain; without finding it is only counted.
+			if r.site.Suspicious+r.site.ImagesWithPHP+r.site.PHPInStaticDirs > 0 {
+				merge(sites, r.site)
+			}
+			cut[i] = true
+			if res.Status != StatusTooLarge {
+				res.Status = r.status
+			}
 		}
-		w, err := safefs.Walk(ctx, fsys, folder.Dir, l.MaxFiles-visited, func(p string, d fs.DirEntry) error {
-			if stop.Load() {
-				return fs.SkipAll
-			}
-			if !d.Type().IsRegular() {
-				return nil // a linked directory is never entered
-			}
-			isPHP, isImg := phpExt.MatchString(p), imgExt.MatchString(p)
-			if !isPHP && !isImg {
-				return nil
-			}
-			if isPHP {
-				mu.Lock()
-				s.PHPFiles++
-				mu.Unlock()
-			}
-			select {
-			case jobs <- job{p, isPHP, isImg}:
-			case <-ctx.Done():
-				return ctx.Err()
-			}
-			return nil
-		})
-		close(jobs)
-		wg.Wait()
-		if err == nil && ctx.Err() != nil {
-			err = ctx.Err() // stopped while the readers finished
-		}
-		visited += w.Entries
-		s.Unreadable += w.Unreadable // directories that cannot be listed
-		switch {
-		case errors.Is(err, safefs.ErrLimit):
-			status = StatusTooLarge
-		case err != nil:
-			status = StatusTimeout
-		}
-		if status != "" {
-			// Keep the sites scanned to the end, and what the stopped one already
-			// found (certain); a stopped site without finding is only counted.
-			if s.Suspicious+s.ImagesWithPHP+s.PHPInStaticDirs > 0 {
-				merge(sites, s)
-			}
-			out := Result{Status: status, FilesScanned: res.FilesScanned, BytesRead: res.BytesRead, NotScanned: left, NotScannedSites: notReached(folders[at:])}
-			for _, s := range sites {
-				out.Sites = append(out.Sites, *s)
-			}
-			sort.Slice(out.Sites, func(i, j int) bool { return out.Sites[i].Domain < out.Sites[j].Domain })
-			return out
-		}
-		merge(sites, s)
-		left--
-		if l.OnSite != nil {
-			l.OnSite(total-left, total, res.FilesScanned, res.BytesRead)
-		}
+		turn = again
 	}
 	for _, s := range sites {
 		res.Sites = append(res.Sites, *s)
 	}
 	sort.Slice(res.Sites, func(i, j int) bool { return res.Sites[i].Domain < res.Sites[j].Domain })
-	if res.Sites == nil {
-		res.Sites = []Site{}
+	if len(cut) == 0 {
+		if res.Sites == nil {
+			res.Sites = []Site{}
+		}
+		return res
+	}
+	res.NotScanned, res.NotScannedSites = len(cut), []string{}
+	for i, f := range folders { // by domain name only
+		if cut[i] && f.Domain != "other" {
+			res.NotScannedSites = append(res.NotScannedSites, f.Domain)
+		}
 	}
 	return res
 }
 
-// notReached lists the sites from the one stopped to the end, by domain name only.
-func notReached(folders []Folder) []string {
-	out := []string{}
-	for _, f := range folders {
-		if f.Domain != "other" {
-			out = append(out, f.Domain)
-		}
+// share gives one of n sites its part of the time left before the deadline.
+func share(ctx context.Context, n int) (context.Context, context.CancelFunc) {
+	if dl, ok := ctx.Deadline(); ok {
+		return context.WithTimeout(ctx, max(minShare, time.Until(dl)/time.Duration(n)))
 	}
-	return out
+	return context.WithCancel(ctx)
+}
+
+// scanned is what one directory gave; status is empty when it was read to the end.
+type scanned struct {
+	site   *Site
+	status Status
+	files  int
+	bytes  int64
+}
+
+// one scans a directory. The walk hands files to a few readers: reading and
+// matching is most of the time on a large server (all at low priority, like
+// the agent).
+func one(ctx context.Context, fsys fs.FS, now time.Time, l Limits, folder Folder) scanned {
+	recent := now.AddDate(0, 0, -l.RecentDays)
+	s := &Site{Domain: folder.Domain}
+	res := scanned{site: s}
+	type job struct {
+		p            string
+		isPHP, isImg bool
+	}
+	jobs := make(chan job, 64)
+	var mu sync.Mutex
+	var stop atomic.Bool
+	var wg sync.WaitGroup
+	for i := 0; i < Readers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := range jobs {
+				if stop.Load() || ctx.Err() != nil {
+					continue // drain the queue
+				}
+				limit := l.MaxFileBytes
+				if j.isImg && l.MaxImageBytes > 0 {
+					limit = l.MaxImageBytes
+				}
+				b, info, partial, err := read(fsys, j.p, limit)
+				var suspicious, image, static bool
+				if err == nil {
+					suspicious = j.isPHP && Suspicious(b)
+					image = j.isImg && PHPInImage(b)
+					static = j.isPHP && InStaticDir(strings.TrimPrefix(j.p, folder.Dir+"/")) && (partial || !harmless(b))
+				}
+				mu.Lock()
+				switch {
+				case err != nil:
+					s.Unreadable++ // a file that cannot be read, or that vanished
+				case stop.Load():
+				default:
+					if partial && j.isImg { // images are read at both ends on purpose
+						s.ImagesInPart++
+					} else if partial {
+						s.SkippedLarge++
+					}
+					res.files++
+					if res.bytes += int64(len(b)); res.bytes > l.MaxBytes {
+						res.status = StatusTooLarge
+						stop.Store(true)
+					}
+					if suspicious {
+						s.Suspicious++
+						if info.ModTime().After(recent) {
+							s.SuspiciousRecent++
+						}
+					}
+					if image {
+						s.ImagesWithPHP++
+					}
+					if static {
+						s.PHPInStaticDirs++
+					}
+				}
+				mu.Unlock()
+			}
+		}()
+	}
+	w, err := safefs.Walk(ctx, fsys, folder.Dir, l.MaxFiles, func(p string, d fs.DirEntry) error {
+		if stop.Load() {
+			return fs.SkipAll
+		}
+		if !d.Type().IsRegular() {
+			return nil // a linked directory is never entered
+		}
+		isPHP, isImg := phpExt.MatchString(p), imgExt.MatchString(p)
+		if !isPHP && !isImg {
+			return nil
+		}
+		if isPHP {
+			mu.Lock()
+			s.PHPFiles++
+			mu.Unlock()
+		}
+		select {
+		case jobs <- job{p, isPHP, isImg}:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		return nil
+	})
+	close(jobs)
+	wg.Wait()
+	if err == nil && ctx.Err() != nil {
+		err = ctx.Err() // stopped while the readers finished
+	}
+	s.Unreadable += w.Unreadable // directories that cannot be listed
+	switch {
+	case errors.Is(err, safefs.ErrLimit):
+		res.status = StatusTooLarge
+	case err != nil:
+		res.status = StatusTimeout
+	}
+	return res
 }
 
 // merge adds the counters of one directory to its site ("other" gathers
@@ -371,6 +476,7 @@ func merge(sites map[string]*Site, s *Site) {
 	t.ImagesWithPHP += s.ImagesWithPHP
 	t.PHPInStaticDirs += s.PHPInStaticDirs
 	t.SkippedLarge += s.SkippedLarge
+	t.ImagesInPart += s.ImagesInPart
 	t.Unreadable += s.Unreadable
 }
 

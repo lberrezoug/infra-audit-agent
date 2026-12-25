@@ -37,8 +37,8 @@ func hostPerm() permEnv {
 		Update: func(ctx context.Context, version, current, dest string) error {
 			return selfupdate.Update(ctx, selfupdate.HTTPGet, version, current, dest)
 		},
-		Audit: func(a []string, o, e io.Writer) int {
-			return audit(a, o, e, auditEnv{Run: runner.New(runner.Allowlist()), FS: safefs.NewRoot("/"), Modules: collectors.Modules(), Probe: probe.NewLocal()})
+		Audit: func(ctx context.Context, a []string, o, e io.Writer) int {
+			return audit(a, o, e, auditEnv{Ctx: ctx, Run: runner.New(runner.Allowlist()), FS: safefs.NewRoot("/"), Modules: collectors.Modules(), Probe: probe.NewLocal()})
 		},
 	}
 }

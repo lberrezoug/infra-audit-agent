@@ -21,9 +21,11 @@ import (
 type permEnv struct {
 	Paths  permanent.Paths
 	System permanent.System
-	Audit  func(args []string, stdout, stderr io.Writer) int
-	Client func(platform string) (*upload.Client, error)
-	Now    func() time.Time
+	Audit  func(ctx context.Context, args []string, stdout, stderr io.Writer) int
+	// BeatEvery is the time between two heartbeats during a long audit (0: the rhythm of the agent).
+	BeatEvery time.Duration
+	Client    func(platform string) (*upload.Client, error)
+	Now       func() time.Time
 	// Update replaces the binary with a newer signed release (selfupdate.Update).
 	Update func(ctx context.Context, version, current, dest string) error
 }
@@ -120,7 +122,27 @@ func tick(stdout, stderr io.Writer, env permEnv) int {
 		// started again at every pass; the next one runs at the next slot.
 		st.LastFull, st.Pending, st.PendingDeep = now, false, false
 		saveState(env, st, stderr)
-		if err := auditToOutbox(stdout, stderr, env, box, now, deep); err != nil {
+		ctx, stop := context.WithCancel(context.Background())
+		during := func() mail { return mail{} }
+		if deep { // it can last for hours
+			during = listen(ctx, stop, client, cfg, priv, st, box, env, stderr)
+		}
+		err := auditToOutbox(ctx, stdout, stderr, env, box, now, deep)
+		stop()
+		got := during()
+		switch {
+		case got.revoked != nil:
+			return removeRevoked(stdout, stderr, env, got.revoked)
+		case got.uninstall:
+			fmt.Fprintln(stdout, "The platform asked to remove the agent.")
+			return uninstallHere(stdout, stderr, env, client, cfg, priv, true)
+		}
+		if !got.last.IsZero() {
+			st.LastBeat, reached = got.last, true
+			st.Pending, st.PendingDeep = got.audit, got.deep // an audit asked meanwhile runs at the next pass
+			saveState(env, st, stderr)
+		}
+		if err != nil {
 			fmt.Fprintf(stderr, "audit failed, the next one runs at the planned time: %v\n", err)
 		} else if deep {
 			st.LastDeep = now
@@ -160,6 +182,57 @@ func tick(stdout, stderr io.Writer, env permEnv) int {
 	return 0
 }
 
+// mail is what the platform answered to the heartbeats sent during an audit.
+type mail struct {
+	last                   time.Time
+	uninstall, audit, deep bool
+	revoked                error
+}
+
+// listen sends the heartbeats while a long audit runs, so that the platform does
+// not take the agent for a silent one, and stops the audit when the agent must
+// leave the server. A new rhythm or version waits for the next pass. The function
+// returned waits for the end and gives what was received.
+func listen(ctx context.Context, stop context.CancelFunc, client *upload.Client, cfg permanent.Config, priv []byte, st permanent.State, box permanent.Outbox, env permEnv, stderr io.Writer) func() mail {
+	every := env.BeatEvery
+	if every == 0 {
+		every = time.Duration(cfg.Schedule.Beat) * time.Minute
+	}
+	done := make(chan mail, 1)
+	go func() {
+		var got mail
+		defer func() { done <- got }()
+		t := time.NewTicker(every)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+			now := env.Now()
+			answer, err := heartbeat(client, cfg, priv, st, box, now)
+			switch {
+			case errors.Is(err, upload.ErrRevoked):
+				got.revoked = err
+				stop()
+				return
+			case err != nil:
+				continue // tried again at the next turn
+			}
+			got.last = now
+			got.audit = got.audit || answer.Orders.Audit
+			got.deep = got.deep || answer.Orders.Audit && answer.Orders.Deep
+			if answer.Orders.Uninstall {
+				got.uninstall = true
+				stop()
+				return
+			}
+		}
+	}()
+	return func() mail { return <-done }
+}
+
 func saveState(env permEnv, st permanent.State, stderr io.Writer) {
 	if err := env.Paths.SaveState(st); err != nil {
 		fmt.Fprintf(stderr, "cannot save the state: %v\n", err)
@@ -197,7 +270,7 @@ func parseSchedule(raw json.RawMessage) (permanent.Schedule, bool) {
 }
 
 // auditToOutbox runs the audit into the state directory, then puts it in the outbox.
-func auditToOutbox(stdout, stderr io.Writer, env permEnv, box permanent.Outbox, now time.Time, deep bool) error {
+func auditToOutbox(ctx context.Context, stdout, stderr io.Writer, env permEnv, box permanent.Outbox, now time.Time, deep bool) error {
 	dir, err := os.MkdirTemp(env.Paths.StateDir(), "audit-")
 	if err != nil {
 		return err
@@ -208,7 +281,7 @@ func auditToOutbox(stdout, stderr io.Writer, env permEnv, box permanent.Outbox, 
 	if deep {
 		args = append(args, "--deep")
 	}
-	if code := env.Audit(args, stdout, stderr); code != 0 {
+	if code := env.Audit(ctx, args, stdout, stderr); code != 0 {
 		return fmt.Errorf("exit %d", code)
 	}
 	doc, err := os.ReadFile(out) // #nosec G304 -- file this process created in its own private directory

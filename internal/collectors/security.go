@@ -440,7 +440,7 @@ func antivirus(ctx context.Context, d collect.Deps, f map[string]any) {
 			if n, ok := activeMalware(out); ok {
 				f["malicious_files_count"] = n
 				if n > 0 {
-					f["malicious_files"], f["malicious_logs_count"] = malwareDetails(out)
+					f["malicious_files"], f["malicious_logs_count"] = malwareDetails(d.FS, out)
 				}
 			}
 			if v := imunifyAnswerVersion(out); v != "" && f["imunify_version"] == nil {

@@ -15,6 +15,7 @@ import (
 	"agent/internal/exposure"
 	"agent/internal/privacy"
 	"agent/internal/probe"
+	"agent/internal/runner"
 	"agent/internal/safefs"
 )
 
@@ -39,7 +40,7 @@ func (Apps) Collect(ctx context.Context, d collect.Deps) (map[string]any, error)
 	probes := newAppProbes(ctx)
 	defer probes.end()
 	laravel := []any{}
-	apps, ok := findLaravel(ctx, d.FS)
+	apps, cut, ok := findLaravel(ctx, d.FS)
 	for _, app := range apps {
 		// The folder name is chosen by the customer: hidden when it would trip the privacy filter.
 		l := map[string]any{"path": siteText("path", app)}
@@ -72,6 +73,17 @@ func (Apps) Collect(ctx context.Context, d collect.Deps) (map[string]any, error)
 			l["exposed_files"] = probes.exposed(d, sites[dom], dom, exposure.Under(sub, exposure.Laravel))
 		}
 		laravel = append(laravel, l)
+	}
+	// A site too large to be searched is named, unknown: it hides none of the others.
+	for _, name := range cut {
+		l := map[string]any{"path": siteText("path", "var/www/vhosts/"+name), "not_searched": true, "deps": map[string]any{"status": deps.StatusUnreadable, "ecosystem": "Packagist"}}
+		if runner.DomainPattern.MatchString(name) {
+			l["domain"] = siteText("domain", name)
+		}
+		laravel = append(laravel, l)
+	}
+	if len(cut) > 0 {
+		notes = append(notes, "some sites could not be searched to the end for applications")
 	}
 	if ok {
 		f["laravel"] = laravel
@@ -196,35 +208,50 @@ func nodeDeps(d collect.Deps, wwwRoot, docRoot, appRoot string) map[string]any {
 	return deps.ReadNPM(d.FS, path.Join(base, appRoot)).Facts()
 }
 
-// laravelWalkLimit bounds the entries listed to find Laravel projects.
+// laravelWalkLimit bounds the entries listed in one site to find Laravel projects.
 var laravelWalkLimit = 200000
 
 // findLaravel looks for Laravel projects (an "artisan" file) two or three
-// levels under /var/www/vhosts. ok is false when the search was cut by its
-// bound or the time limit, or when a folder could not be listed.
-func findLaravel(ctx context.Context, fsys fs.FS) (apps []string, ok bool) {
+// levels under /var/www/vhosts. cut lists the folders of the sites whose search
+// did not reach the end; ok is false when the sites themselves could not all be
+// gone through.
+func findLaravel(ctx context.Context, fsys fs.FS) (apps, cut []string, ok bool) {
 	const root = "var/www/vhosts"
 	if !safefs.IsRealDir(fsys, root) {
-		return nil, true
+		return nil, nil, true
 	}
-	w, err := safefs.Walk(ctx, fsys, root, laravelWalkLimit, func(p string, e fs.DirEntry) error {
-		rel := strings.TrimPrefix(p, root+"/")
-		depth := strings.Count(rel, "/") + 1
-		switch {
-		case depth == 1 && rel == "system":
-			return fs.SkipDir
-		case e.IsDir() && depth >= 4:
-			return fs.SkipDir // deeper folders are not searched
-		case (depth == 3 || depth == 4) && path.Base(p) == "artisan" && !e.IsDir():
-			dir := path.Dir(p)
-			if b, err := safefs.ReadFile(fsys, dir+"/composer.json", 1<<20); err == nil && strings.Contains(string(b), "laravel/framework") {
-				apps = append(apps, dir)
-			}
+	folders, err := safefs.ReadDir(fsys, root, laravelWalkLimit)
+	if err != nil {
+		return nil, nil, false
+	}
+	for _, folder := range folders {
+		if !folder.IsDir() || folder.Name() == "system" {
+			continue
 		}
-		return nil
-	})
+		site := root + "/" + folder.Name()
+		w, err := safefs.Walk(ctx, fsys, site, laravelWalkLimit, func(p string, e fs.DirEntry) error {
+			depth := strings.Count(strings.TrimPrefix(p, root+"/"), "/") + 1
+			switch {
+			case e.IsDir() && depth >= 4:
+				return fs.SkipDir // deeper folders are not searched
+			case (depth == 3 || depth == 4) && path.Base(p) == "artisan" && !e.IsDir():
+				dir := path.Dir(p)
+				if b, err := safefs.ReadFile(fsys, dir+"/composer.json", 1<<20); err == nil && strings.Contains(string(b), "laravel/framework") {
+					apps = append(apps, dir)
+				}
+			}
+			return nil
+		})
+		if ctx.Err() != nil {
+			sort.Strings(apps)
+			return apps, cut, false
+		}
+		if err != nil || w.Unreadable > 0 {
+			cut = append(cut, folder.Name())
+		}
+	}
 	sort.Strings(apps)
-	return apps, err == nil && w.Unreadable == 0
+	return apps, cut, true
 }
 
 // lockVersion returns the version of package name in a composer.lock, or ""

@@ -25,6 +25,7 @@ func status(name string, uid, ppid, rssKB, anonKB int) []byte {
 func addProc(m fstest.MapFS, pid, name string, uid, ppid int, cmdline string, rssKB, anonKB int) {
 	m["proc/"+pid+"/status"] = &fstest.MapFile{Data: status(name, uid, ppid, rssKB, anonKB)}
 	m["proc/"+pid+"/cmdline"] = &fstest.MapFile{Data: []byte(cmdline)}
+	m["proc/"+pid+"/exe"] = &fstest.MapFile{Mode: fs.ModeSymlink, Data: []byte("/usr/sbin/" + name)}
 }
 
 func labProc() fstest.MapFS {
@@ -284,5 +285,19 @@ func TestStopDoesNotWaitForABlockedRead(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("Stop is blocked")
+	}
+}
+
+func TestAnotherProgramUnderTheNameOfPHPIsNotAMaster(t *testing.T) {
+	m := labProc()
+	before := Scan(m, labPools, dbUID).FPMMastersMB
+	addProc(m, "600", "php-fpm", 0, 1, "php-fpm: master process", 500000, 500000)
+	m["proc/600/exe"] = &fstest.MapFile{Mode: fs.ModeSymlink, Data: []byte("/usr/bin/sudo")}
+	if got := Scan(m, labPools, dbUID).FPMMastersMB; got != before {
+		t.Errorf("masters = %d MB, want %d", got, before)
+	}
+	m["proc/100/exe"] = &fstest.MapFile{Mode: fs.ModeSymlink, Data: []byte("/usr/sbin/php-fpm8.4 (deleted)")}
+	if got := Scan(m, labPools, dbUID).FPMMastersMB; got != before {
+		t.Errorf("after an update of PHP: masters = %d MB, want %d", got, before)
 	}
 }

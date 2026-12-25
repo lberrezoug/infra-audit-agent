@@ -61,8 +61,12 @@ func (Hardening) Collect(ctx context.Context, d collect.Deps) (map[string]any, e
 	if n, ok := processesFromTmp(d.FS); ok {
 		f["processes_from_tmp"] = n
 	}
-	if n, ok := suidInTmp(ctx, d.FS); ok {
+	n, whole := suidInTmp(ctx, d.FS)
+	if whole || n > 0 { // what was found is certain, "none" only after a whole search
 		f["suid_in_tmp"] = n
+	}
+	if !whole {
+		notes = append(notes, "temporary folders could not be searched to the end for set-user-ID programs")
 	}
 	f["journal_persistent"] = journalPersistent(d.FS)
 	_, err := fs.Stat(d.FS, "usr/sbin/rsyslogd")
@@ -203,9 +207,10 @@ func processesFromTmp(fsys fs.FS) (int, bool) {
 }
 
 // suidInTmp counts set-user-ID or set-group-ID files in temporary folders,
-// where no installed program belongs. The walk is bounded.
-func suidInTmp(ctx context.Context, fsys fs.FS) (int, bool) {
-	n := 0
+// where no installed program belongs. The walk is bounded: whole is false when
+// a folder was not searched to the end.
+func suidInTmp(ctx context.Context, fsys fs.FS) (n int, whole bool) {
+	whole = true
 	for _, dir := range []string{"tmp", "var/tmp", "dev/shm"} {
 		if _, err := fs.Stat(fsys, dir); err != nil {
 			continue
@@ -220,10 +225,10 @@ func suidInTmp(ctx context.Context, fsys fs.FS) (int, bool) {
 			return nil
 		})
 		if err != nil || w.Unreadable > 0 {
-			return 0, false // cut or partly unreadable: nothing found is not proof
+			whole = false
 		}
 	}
-	return n, true
+	return n, whole
 }
 
 // journalPersistent tells whether journald keeps the logs on disk: the

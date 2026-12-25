@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"agent/internal/collect"
@@ -462,6 +463,10 @@ func mailScanners(fsys fs.FS) (antivirus, antispam []any, ok bool) {
 		if _, err := strconv.Atoi(e.Name()); err != nil {
 			continue
 		}
+		// The account of a website can give any name to its own program.
+		if info, err := fs.Stat(fsys, "proc/"+e.Name()); err != nil || !systemAccount(info) {
+			continue
+		}
 		b, err := fs.ReadFile(fsys, "proc/"+e.Name()+"/comm")
 		if err != nil {
 			continue
@@ -486,6 +491,13 @@ func mailScanners(fsys fs.FS) (antivirus, antispam []any, ok bool) {
 		}
 	}
 	return antivirus, antispam, true
+}
+
+// systemAccount is false for the owner of a website or any other person: their
+// accounts are numbered from 1000 (UID_MIN of login.defs).
+func systemAccount(info fs.FileInfo) bool {
+	st, ok := info.Sys().(*syscall.Stat_t)
+	return !ok || st.Uid < 1000
 }
 
 // mailScannerNames maps the start of a program name (at most 15 characters

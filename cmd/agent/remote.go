@@ -244,7 +244,7 @@ func installPermanent(stdout, stderr io.Writer, env remoteEnv, platform string, 
 	box := env.Perm.Paths.Outbox()
 	st.LastFull, st.LastBeat = now, now
 	saveState(env.Perm, st, stderr)
-	if err := auditToOutbox(stdout, stderr, env.Perm, box, now, enr.Deep); err != nil {
+	if err := auditToOutbox(context.Background(), stdout, stderr, env.Perm, box, now, enr.Deep); err != nil {
 		fmt.Fprintf(stderr, "first audit failed (%v): the next one runs at the planned time\n", err)
 	} else if enr.Deep {
 		st.LastDeep = now

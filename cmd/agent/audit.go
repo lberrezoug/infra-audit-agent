@@ -24,6 +24,7 @@ import (
 
 // auditEnv carries what the audit command needs, so tests can replace it.
 type auditEnv struct {
+	Ctx        context.Context // nil: never cancelled
 	Run        runner.Runner
 	FS         fs.FS
 	Collectors []collect.Collector // used when Modules is nil (tests)
@@ -41,6 +42,13 @@ const watchdogMargin = 2 * time.Minute
 
 // exitTimeout is the exit code when the watchdog ends a hung audit.
 const exitTimeout = 4
+
+func (e auditEnv) context() context.Context {
+	if e.Ctx == nil {
+		return context.Background()
+	}
+	return e.Ctx
+}
 
 func audit(args []string, stdout, stderr io.Writer, env auditEnv) int {
 	fl := flag.NewFlagSet("audit", flag.ContinueOnError)
@@ -108,16 +116,21 @@ func audit(args []string, stdout, stderr io.Writer, env auditEnv) int {
 	}
 	var doc report.Document
 	if mods != nil {
-		inv := inventory.Take(context.Background(), env.FS, env.Run)
+		inv := inventory.Take(env.context(), env.FS, env.Run)
 		announce(stdout, inv, mods, buildinfo.Version)
-		doc = collect.RunModules(context.Background(), deps, mods, inv)
+		doc = collect.RunModules(env.context(), deps, mods, inv)
 	} else {
 		detected := collect.Detect(env.FS)
 		announceEnv(stdout, env.FS, detected, buildinfo.Version)
-		doc = collect.Run(context.Background(), deps, cs, detected)
+		doc = collect.Run(env.context(), deps, cs, detected)
 	}
 	if !finished() {
 		select {} // the watchdog is removing the file and ending the process
+	}
+	if env.context().Err() != nil {
+		discard(f, *out, stderr)
+		fmt.Fprintln(stderr, "audit stopped before its end; no output written")
+		return 1
 	}
 	doc, err = privacy.MaskHosts(doc)
 	var hidden []string

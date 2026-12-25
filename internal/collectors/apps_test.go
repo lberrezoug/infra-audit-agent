@@ -268,17 +268,30 @@ func TestEnvToken(t *testing.T) {
 	}
 }
 
-func TestLaravelSearchBeyondItsBoundIsUnknown(t *testing.T) {
-	d := appsDeps(t)
-	old := laravelWalkLimit
-	laravelWalkLimit = 3
-	t.Cleanup(func() { laravelWalkLimit = old })
-	f, err := Apps{}.Collect(context.Background(), d)
-	if v, ok := f["laravel"]; ok {
-		t.Errorf("laravel = %v, want absent", v)
+func TestASiteTooLargeHidesNoneOfTheOthers(t *testing.T) {
+	m := fstest.MapFS{}
+	for i := range 50 {
+		m[fmt.Sprintf("var/www/vhosts/big.test/httpdocs/f%d", i)] = &fstest.MapFile{}
 	}
-	if err == nil {
-		t.Error("an incomplete search must be noted")
+	m["var/www/vhosts/z.test/app/artisan"] = &fstest.MapFile{}
+	m["var/www/vhosts/z.test/app/composer.json"] = &fstest.MapFile{Data: []byte(`{"require":{"laravel/framework":"^12.0"}}`)}
+	d := appsDeps(t)
+	d.FS = m
+	defer func(n int) { laravelWalkLimit = n }(laravelWalkLimit)
+	laravelWalkLimit = 20
+	f, err := Apps{}.Collect(context.Background(), d)
+	list, _ := f["laravel"].([]any)
+	if err == nil || len(list) != 2 {
+		t.Fatalf("laravel = %v, err %v", f["laravel"], err)
+	}
+	found, cut := list[0].(map[string]any), list[1].(map[string]any)
+	if found["path"] != "var/www/vhosts/z.test/app" || cut["domain"] != "big.test" || cut["not_searched"] != true {
+		t.Errorf("laravel = %v", list)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, _, ok := findLaravel(ctx, m); ok {
+		t.Error("a search stopped by the time limit must be unknown")
 	}
 }
 

@@ -3,9 +3,11 @@ package collectors
 import (
 	"context"
 	"encoding/json"
+	"io/fs"
 	"path"
 	"regexp"
 	"strings"
+	"syscall"
 	"time"
 
 	"agent/internal/collect"
@@ -30,6 +32,18 @@ var (
 	signatureRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`)
 )
 
+// writtenByRoot is true for a regular file that only root can write, as the logs
+// of a site are on Plesk (their folder belongs to the site, the files do not): a
+// file of the customer under the same name is not a log.
+func writtenByRoot(fsys fs.FS, name string) bool {
+	info, err := fs.Lstat(fsys, strings.TrimPrefix(name, "/"))
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o022 != 0 {
+		return false
+	}
+	st, ok := info.Sys().(*syscall.Stat_t)
+	return ok && st.Uid == 0
+}
+
 type malwareItem struct {
 	Status string `json:"status"`
 	File   string `json:"file"`
@@ -40,7 +54,7 @@ type malwareItem struct {
 // the signature, the site, and whether the file is only a log (a request of an
 // attacker written by the web server, nothing that runs). The path stays on the
 // server.
-func malwareDetails(b []byte) (items []any, inLogs int) {
+func malwareDetails(fsys fs.FS, b []byte) (items []any, inLogs int) {
 	var m struct {
 		Items []malwareItem `json:"items"`
 	}
@@ -53,7 +67,7 @@ func malwareDetails(b []byte) (items []any, inLogs int) {
 			continue
 		}
 		place := "other"
-		if path.Clean(it.File) == it.File && siteLogRe.MatchString(it.File) {
+		if path.Clean(it.File) == it.File && siteLogRe.MatchString(it.File) && writtenByRoot(fsys, it.File) {
 			place = "log"
 			inLogs++
 		} else if vhostRe.MatchString(it.File) {

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/csv"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"net/url"
 	"path"
@@ -69,6 +70,7 @@ func (WordPress) Collect(ctx context.Context, d collect.Deps) (map[string]any, e
 		}
 	}
 	var insts []any
+	unsearched := false
 	for _, in := range list {
 		w := map[string]any{"outdated": in.OutdatedWp, "infected": in.Infected, "broken": in.Broken, "alive": in.Alive}
 		// The version, address and path come from files the site owner controls.
@@ -83,12 +85,18 @@ func (WordPress) Collect(ctx context.Context, d collect.Deps) (map[string]any, e
 		}
 		addProps(w, props[in.ID])
 		if in.FullPath != "" {
-			n, unreadable, ok := phpInUploads(ctx, d.FS, in.FullPath)
-			addUploads(w, n, unreadable, ok)
+			if !uploadsMissing(d.FS, in.FullPath) {
+				n, unreadable, ok := phpInUploads(ctx, d.FS, in.FullPath)
+				addUploads(w, n, unreadable, ok)
+				unsearched = unsearched || !ok
+			}
 		}
 		insts = append(insts, w)
 	}
 	f["instances"] = insts
+	if unsearched {
+		notes = append(notes, "the uploads folder of some WordPress sites could not be searched (a link, or too many files)")
+	}
 	return f, collect.Partial(notes...)
 }
 
@@ -165,13 +173,21 @@ func phpInUploads(ctx context.Context, fsys fs.FS, root string) (n, unreadable i
 	return n, w.Unreadable, err == nil
 }
 
+// uploadsMissing tells a site without uploads folder from one whose folder was not searched.
+func uploadsMissing(fsys fs.FS, root string) bool {
+	_, err := fs.Lstat(fsys, strings.TrimPrefix(path.Join(root, "wp-content/uploads"), "/"))
+	return errors.Is(err, fs.ErrNotExist)
+}
+
 // addUploads reports the PHP files in uploads only when every directory was
-// read: a partial count of zero would read as clean.
+// read: a partial count of zero would read as clean. PHP files already found are
+// certain, whatever stopped the search.
 func addUploads(w map[string]any, n, unreadable int, ok bool) {
-	if !ok {
+	if !ok && n == 0 {
+		w["uploads_unreadable"] = max(1, unreadable)
 		return
 	}
-	if unreadable > 0 {
+	if unreadable > 0 && n == 0 {
 		w["uploads_unreadable"] = unreadable
 		return
 	}

@@ -24,6 +24,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // MaxBody is the largest compressed audit the platform accepts.
@@ -135,6 +136,7 @@ func (c *Client) Enroll(ctx context.Context, code string, pub ed25519.PublicKey,
 	if !validKeyID(e.KeyID) {
 		return Enrollment{}, fmt.Errorf("%w: unexpected answer", ErrRefused)
 	}
+	e.Server, e.Client = sanitize(e.Server), sanitize(e.Client) // printed on the terminal of root
 	return e, nil
 }
 
@@ -271,7 +273,7 @@ func validKeyID(s string) bool {
 // sanitize keeps a short printable message from the platform.
 func sanitize(s string) string {
 	s = strings.Map(func(r rune) rune {
-		if r < 0x20 || r == 0x7f {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
 			return -1
 		}
 		return r

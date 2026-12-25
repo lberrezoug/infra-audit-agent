@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io/fs"
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -232,5 +233,26 @@ func TestNPMDeeplyNestedLockIsBounded(t *testing.T) {
 		`{"b":{"version":"1.0.0","pad":"` + pad + `"}}` + strings.Repeat(`}}`, levels) + `}`
 	if r := NPM([]byte(lock), nil); r.Status != StatusTooLarge {
 		t.Fatalf("status %s", r.Status)
+	}
+}
+
+func TestALockFileOfEmptyEntriesIsNotKeptInMemory(t *testing.T) {
+	var before, after runtime.MemStats
+	empty := strings.Repeat("{},", 4_000_000) + "{}"
+	many := "\"a\":{}" + strings.Repeat(",\"b\":{}", 1_500_000)
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	if r := Composer([]byte(`{"packages":[`+empty+`]}`), nil); r.Status != StatusTooLarge {
+		t.Errorf("composer: %s", r.Status)
+	}
+	if r := NPM([]byte(`{"lockfileVersion":3,"packages":{`+many+`}}`), nil); r.Status != StatusTooLarge {
+		t.Errorf("npm: %s", r.Status)
+	}
+	runtime.ReadMemStats(&after)
+	if used := (after.TotalAlloc - before.TotalAlloc) >> 20; used > 150 {
+		t.Errorf("%d MB allocated", used)
+	}
+	if r := Composer([]byte(`{"packages":null}`), nil); r.Status == StatusTooLarge {
+		t.Errorf("null: %s", r.Status)
 	}
 }

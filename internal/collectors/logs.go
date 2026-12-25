@@ -46,8 +46,8 @@ type logKind struct {
 // web server writes it: nobody can make up an error by asking for a page.
 var (
 	webKinds = []logKind{
-		{"", regexp.MustCompile(`ModSecurity: `)},
-		{"missing_file", regexp.MustCompile(`AH00128: |AH01071: Got error 'Primary script unknown|\*\d+ open\(\) ".*" failed \(2: `)},
+		{"", regexp.MustCompile(`ModSecurity: |AH00(?:035|036|037|127): |: \*\d+ (?:directory index of )?"`)}, // they quote the address asked for
+		{"missing_file", regexp.MustCompile(`AH00128: |AH01071: Got error 'Primary script unknown|\*\d+ open\(\) failed \(2: `)},
 		{"php_memory", regexp.MustCompile(`(?:PHP message: |\] )PHP (?:Fatal|Parse) error: +(?:Uncaught .*)?Allowed memory size of`)},
 		{"php_time", regexp.MustCompile(`(?:PHP message: |\] )PHP Fatal error: +Maximum execution time of`)},
 		{"php_fatal", regexp.MustCompile(`(?:PHP message: |\] )PHP (?:Fatal|Parse|Recoverable fatal) error:`)},
@@ -58,8 +58,10 @@ var (
 		{"too_large", regexp.MustCompile(`AH01382|client intended to send too large body`)},
 		{"php_deprecated", regexp.MustCompile(`(?:PHP message: |\] )PHP Deprecated:`)},
 	}
-	fpmKinds = []logKind{{"php_pool_full", regexp.MustCompile(`server reached (?:pm\.)?max_children setting`)}}
-	dbKinds  = []logKind{
+	// The address asked for, in an error of nginx on a file: up to the last quote, a visitor can type one.
+	quotedPath = regexp.MustCompile(`(: \*\d+ (?:open|stat|lstat|opendir|realpath|access)[^" ]* )".*" failed \(`)
+	fpmKinds   = []logKind{{"php_pool_full", regexp.MustCompile(`server reached (?:pm\.)?max_children setting`)}}
+	dbKinds    = []logKind{
 		{"db_corrupt", regexp.MustCompile(`(?i)is marked as crashed|database page corruption|index for table .* is corrupt`)},
 		{"disk_full", regexp.MustCompile(`(?i)no space left on device|errno: 28\b|Disk full`)},
 		{"db_connections", regexp.MustCompile(`(?i)too many connections`)},
@@ -220,6 +222,7 @@ func (s *logScan) add(line, site string, at time.Time, kinds []logKind) {
 			line = line[:i]
 		}
 	}
+	line = quotedPath.ReplaceAllString(line, "${1}failed (")
 	for _, k := range kinds {
 		if !k.re.MatchString(line) {
 			continue

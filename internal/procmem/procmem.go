@@ -14,6 +14,7 @@ import (
 	"io"
 	"io/fs"
 	"math"
+	"path"
 	"strconv"
 	"strings"
 	"sync"
@@ -57,6 +58,7 @@ type proc struct {
 	mem
 	cmd   string
 	start uint64 // start time in clock ticks, to tell a reused pid apart
+	exeOK bool   // the program file is PHP-FPM
 }
 
 // NoUID marks an account that could not be resolved: nothing is counted for it.
@@ -139,7 +141,7 @@ func (o *Observer) observe() {
 		switch {
 		case isDB(p.name):
 			db[p.uid] += p.rssKB
-		case p.uid == 0 && strings.HasPrefix(p.cmd, "php-fpm: master process"):
+		case p.uid == 0 && p.exeOK && strings.HasPrefix(p.cmd, "php-fpm: master process"):
 			masters[p.pid] = true
 			mastersKB += p.rssKB
 		}
@@ -302,14 +304,24 @@ func walk(fsys fs.FS) ([]proc, string) {
 		if isFPM(m.name) {
 			p.cmd = readCmdline(fsys, dir+"/cmdline")
 			p.start = startTime(fsys, dir+"/stat")
+			p.exeOK = fpmProgram(fsys, dir+"/exe")
 		}
 		procs = append(procs, p)
 	}
 	return procs, status
 }
 
-// isFPM is true for the PHP-FPM program (Name is the executable name, which
-// a process cannot change by rewriting its command line).
+// fpmProgram checks the program behind a process: its name comes from the path
+// it was started by, which can be a link with any name to another program of root.
+func fpmProgram(fsys fs.FS, exe string) bool {
+	target, err := fs.ReadLink(fsys, exe)
+	if err != nil {
+		return false
+	}
+	return isFPM(path.Base(strings.TrimSuffix(target, " (deleted)"))) // replaced by an update while it runs
+}
+
+// isFPM is true for the name of the PHP-FPM program, as the process gives it.
 func isFPM(name string) bool { return strings.HasPrefix(name, "php-fpm") }
 
 func isDB(name string) bool { return name == "mariadbd" || name == "mysqld" }

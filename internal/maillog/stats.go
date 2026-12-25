@@ -139,6 +139,7 @@ type domain struct {
 type state struct {
 	domains map[string]*domain
 	lines   LineCounts
+	logins  int // accounts kept, over all the domains
 	failed  int // refused logins of the last 24 hours
 	from    set // their sources
 }
@@ -163,6 +164,13 @@ func (st *state) addSource(h uint64) {
 		st.from[h] = struct{}{}
 	}
 }
+
+// Bounds of what is kept in memory while a log is read; no real server gets near.
+const (
+	maxAccounts = 100_000
+	maxQueueIDs = 500_000
+	maxRefusals = 1_000_000
+)
 
 func mergeAccounts(dst, src map[uint64]*account) {
 	for k, a := range src {
@@ -297,6 +305,11 @@ func (a *Analyzer) login(set map[uint64]*account, login, ip string, t time.Time)
 	k := a.hash(strings.ToLower(login))
 	acc := set[k]
 	if acc == nil {
+		if a.pending.logins >= maxAccounts {
+			a.pending.lines.Unparsed++ // said, not hidden: the counts are too low
+			return newAccount()
+		}
+		a.pending.logins++
 		acc = newAccount()
 		set[k] = acc
 	}
@@ -306,6 +319,15 @@ func (a *Analyzer) login(set map[uint64]*account, login, ip string, t time.Time)
 		addTo(acc.perDay, t.Unix()/86400, h)
 	}
 	return acc
+}
+
+// keep remembers the domain of a message until Postfix removes it.
+func (a *Analyzer) keep(st *state, id, name string) {
+	if len(a.queue) >= maxQueueIDs {
+		st.lines.Unparsed++
+		return
+	}
+	a.queue[strings.Clone(id)] = name
 }
 
 func (a *Analyzer) add(l Line) {
@@ -341,7 +363,7 @@ func (a *Analyzer) add(l Line) {
 		}
 		st.lines.SMTPAuth++
 		name := a.domainOf(m[3])
-		a.queue[strings.Clone(m[1])] = name
+		a.keep(st, m[1], name)
 		d := st.dom(name)
 		acc := a.login(d.smtp, m[3], m[2], l.Time)
 		if !l.Time.IsZero() {
@@ -374,7 +396,7 @@ func (a *Analyzer) add(l Line) {
 		}
 		st.lines.Pickup++
 		name := a.domainOf(m[2])
-		a.queue[strings.Clone(m[1])] = name
+		a.keep(st, m[1], name)
 		d := st.dom(name)
 		d.local++
 		if !l.Time.IsZero() {
@@ -397,6 +419,10 @@ func (a *Analyzer) add(l Line) {
 		// A deferred message is retried many times: count it once per code.
 		k := a.hash(m[1] + "|" + code)
 		if _, dup := a.seen[k]; dup {
+			return
+		}
+		if len(a.seen) >= maxRefusals {
+			st.lines.Unparsed++
 			return
 		}
 		a.seen[k] = struct{}{}

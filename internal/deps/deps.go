@@ -5,6 +5,7 @@
 package deps
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -119,21 +120,39 @@ func Composer(lock, installed []byte) Result {
 		Version string `json:"version"`
 		Notify  string `json:"notification-url"`
 	}
-	var l struct {
-		Packages    *[]entry `json:"packages"`
-		PackagesDev []entry  `json:"packages-dev"`
+	var packages, packagesDev []entry
+	found, count := false, 0
+	list := func(into *[]entry) func(*json.Decoder) error {
+		return func(dec *json.Decoder) error {
+			*into = nil
+			return eachItem(dec, '[', func(string) error {
+				if count++; count > MaxPackages {
+					return errTooMany
+				}
+				var e entry
+				if err := dec.Decode(&e); err != nil {
+					return err
+				}
+				*into = append(*into, e)
+				return nil
+			})
+		}
 	}
-	if json.Unmarshal(lock, &l) != nil || l.Packages == nil {
-		return failed(eco, StatusInvalid)
-	}
-	if len(*l.Packages)+len(l.PackagesDev) > MaxPackages {
+	err := topLevel(lock, map[string]func(*json.Decoder) error{
+		"packages":     func(dec *json.Decoder) error { found = true; return list(&packages)(dec) },
+		"packages-dev": list(&packagesDev),
+	})
+	switch {
+	case errors.Is(err, errTooMany):
 		return failed(eco, StatusTooLarge)
+	case err != nil || !found:
+		return failed(eco, StatusInvalid)
 	}
 	c := newCollector(eco)
 	for _, group := range []struct {
 		list []entry
 		dev  bool
-	}{{*l.Packages, false}, {l.PackagesDev, true}} {
+	}{{packages, false}, {packagesDev, true}} {
 		for _, e := range group.list {
 			if e.Notify != packagistNotify {
 				c.r.Private++
@@ -175,11 +194,18 @@ type npmEntry struct {
 func NPM(lock []byte, installed func(string) bool) Result {
 	const eco = "npm"
 	var l struct {
-		Version      int                 `json:"lockfileVersion"`
-		Packages     map[string]npmEntry `json:"packages"`
-		Dependencies map[string]npmEntry `json:"dependencies"`
+		Version                int
+		Packages, Dependencies map[string]npmEntry
 	}
-	if json.Unmarshal(lock, &l) != nil {
+	err := topLevel(lock, map[string]func(*json.Decoder) error{
+		"lockfileVersion": func(dec *json.Decoder) error { return dec.Decode(&l.Version) },
+		"packages":        func(dec *json.Decoder) (err error) { l.Packages, err = npmEntries(dec); return err },
+		"dependencies":    func(dec *json.Decoder) (err error) { l.Dependencies, err = npmEntries(dec); return err },
+	})
+	switch {
+	case errors.Is(err, errTooMany):
+		return failed(eco, StatusTooLarge)
+	case err != nil:
 		return failed(eco, StatusInvalid)
 	}
 	c := newCollector(eco)
@@ -238,8 +264,12 @@ func NPM(lock []byte, installed func(string) bool) Result {
 						tooLarge = true
 						return
 					}
-					var sub map[string]npmEntry
-					if json.Unmarshal(e.Dependencies, &sub) != nil {
+					sub, err := npmEntries(json.NewDecoder(bytes.NewReader(e.Dependencies)))
+					if errors.Is(err, errTooMany) {
+						tooLarge = true
+						return
+					}
+					if err != nil {
 						c.r.Invalid++
 						continue
 					}
@@ -258,6 +288,74 @@ func NPM(lock []byte, installed func(string) bool) Result {
 		c.r.DevInstalled = &devPresent
 	}
 	return c.result()
+}
+
+// errTooMany stops the reading of a list as soon as it passes MaxPackages: a
+// lock file of 16 MB can hold millions of empty entries.
+var errTooMany = errors.New("too many packages")
+
+// topLevel reads the object of a lock file, handing the value of each known key
+// to its reader; the others are skipped.
+func topLevel(b []byte, read map[string]func(*json.Decoder) error) error {
+	if !json.Valid(b) {
+		return errors.New("not JSON")
+	}
+	dec := json.NewDecoder(bytes.NewReader(b))
+	return eachItem(dec, '{', func(key string) error {
+		if fn := read[key]; fn != nil {
+			return fn(dec)
+		}
+		var skipped json.RawMessage
+		return dec.Decode(&skipped)
+	})
+}
+
+// eachItem goes through an object or a list (nothing for null); fn reads the
+// value from the decoder. key is empty in a list.
+func eachItem(dec *json.Decoder, open json.Delim, fn func(key string) error) error {
+	start, err := dec.Token()
+	if err != nil {
+		return err
+	}
+	if start == nil {
+		return nil
+	}
+	if start != open {
+		return errors.New("unexpected type")
+	}
+	for dec.More() {
+		key := ""
+		if open == '{' {
+			t, err := dec.Token()
+			if err != nil {
+				return err
+			}
+			key, _ = t.(string) // a key is always a string
+		}
+		if err := fn(key); err != nil {
+			return err
+		}
+	}
+	_, err = dec.Token()
+	return err
+}
+
+// npmEntries reads an object of packages; nil for null.
+func npmEntries(dec *json.Decoder) (map[string]npmEntry, error) {
+	out := map[string]npmEntry{}
+	n := 0
+	err := eachItem(dec, '{', func(key string) error {
+		if n++; n > MaxPackages+1 { // the application itself is one of them
+			return errTooMany
+		}
+		var e npmEntry
+		if err := dec.Decode(&e); err != nil {
+			return err
+		}
+		out[key] = e
+		return nil
+	})
+	return out, err
 }
 
 // HashName hides a scoped npm name (@scope/name): private packages of a paid

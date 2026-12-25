@@ -39,37 +39,48 @@ func (Exposure) Collect(ctx context.Context, d collect.Deps) (map[string]any, er
 	}
 	ctx, cancel := context.WithTimeout(ctx, exposureBudget)
 	defer cancel()
-	sites := []any{}
-	for _, dom := range domains {
+	sites := make([]any, len(domains))
+	looked := map[int]exposure.Site{}
+	for i, dom := range domains {
 		h, ok := hosted[dom]
 		switch {
 		case !ok || h.hosting == "unknown":
-			sites = append(sites, map[string]any{"domain": dom, "status": "unknown"})
+			sites[i] = map[string]any{"domain": dom, "status": "unknown"}
 			continue
 		case h.hosting == "none":
-			sites = append(sites, map[string]any{"domain": dom, "status": "no_hosting"})
+			sites[i] = map[string]any{"domain": dom, "status": "no_hosting"}
 			continue
 		case ctx.Err() != nil:
-			sites = append(sites, map[string]any{"domain": dom, "status": "skipped"})
+			sites[i] = map[string]any{"domain": dom, "status": "skipped"}
 			continue
 		}
-		p := siteProber(d.Probe, h.ssl)
 		siteCtx, done := context.WithTimeout(ctx, siteBudget)
-		r := exposure.Look(siteCtx, p, h.ip, dom, exposure.Common)
+		looked[i] = exposure.Look(siteCtx, siteProber(d.Probe, h.ssl), h.ip, dom, exposure.Common)
 		done()
-		if r.Reachable && r.Errors > 0 && ctx.Err() == nil {
-			// Some answers were missing (a busy site, a slow firewall): once more.
-			siteCtx, done = context.WithTimeout(ctx, 2*siteBudget) // more time: a slow page is often the cause
-			slow := p
-			if sl, ok := p.(interface{ Slower(int) probe.Prober }); ok {
-				slow = sl.Slower(3)
-			}
-			if again := exposure.Look(siteCtx, slow, h.ip, dom, exposure.Common); again.Reachable && again.Errors < r.Errors {
-				r = again
-			}
-			done()
+	}
+	// Some answers were missing (a busy site, a slow firewall): once more, when
+	// every site had its turn, so that slow ones do not take the time of the others.
+	for i, dom := range domains {
+		r, ok := looked[i]
+		if !ok || !r.Reachable || r.Errors == 0 || ctx.Err() != nil {
+			continue
 		}
-		s := map[string]any{"domain": dom, "status": "unreachable", "ssl": h.ssl}
+		siteCtx, done := context.WithTimeout(ctx, 2*siteBudget) // more time: a slow page is often the cause
+		slow := siteProber(d.Probe, hosted[dom].ssl)
+		if sl, ok := slow.(interface{ Slower(int) probe.Prober }); ok {
+			slow = sl.Slower(3)
+		}
+		if again := exposure.Look(siteCtx, slow, hosted[dom].ip, dom, exposure.Common); again.Reachable && again.Errors < r.Errors {
+			looked[i] = again
+		}
+		done()
+	}
+	for i, dom := range domains {
+		r, ok := looked[i]
+		if !ok {
+			continue
+		}
+		s := map[string]any{"domain": dom, "status": "unreachable", "ssl": hosted[dom].ssl}
 		if r.Reachable {
 			status := "ok"
 			if r.Errors > 0 {
@@ -84,7 +95,7 @@ func (Exposure) Collect(ctx context.Context, d collect.Deps) (map[string]any, er
 				s["maintenance"] = r.Maintenance
 			}
 		}
-		sites = append(sites, s)
+		sites[i] = s
 	}
 	return map[string]any{"sites": sites}, nil
 }

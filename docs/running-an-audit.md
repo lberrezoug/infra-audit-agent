@@ -18,7 +18,7 @@ cp agent /root/audit/agent
   site measured once at any moment counts. A site never seen is estimated on the platform.
 - Exit codes: 0 written, 1 file error, 2 usage error, 3 refused because personal data or a secret
   was found (the JSON paths are printed, never the values), 4 stopped because the audit exceeded its
-  time limit (17 minutes, 47 with `--deep`; no file is left).
+  time limit (17 minutes, 24 hours with `--deep`, which reads every website file; no file is left).
 
 ## What it runs
 

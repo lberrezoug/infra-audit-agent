@@ -285,7 +285,8 @@ func TestAStoppedSiteKeepsWhatItFound(t *testing.T) {
 	l := DefaultLimits
 	l.MaxBytes = int64(len(shell)) + 2 // passed after both files of a.test, in any order
 	r := Sites(context.Background(), m, now, l)
-	if r.Status != StatusTooLarge || site(r, "a.test").Suspicious != 1 || r.NotScanned != 2 || len(r.NotScannedSites) != 2 || r.NotScannedSites[1] != "b.test" {
+	if r.Status != StatusTooLarge || site(r, "a.test").Suspicious != 1 || r.NotScanned != 1 || len(r.NotScannedSites) != 1 || r.NotScannedSites[0] != "a.test" ||
+		site(r, "b.test").PHPFiles != 1 { // the next site is read all the same
 		t.Fatalf("%+v", r)
 	}
 }
@@ -326,5 +327,92 @@ func TestPHPInImage(t *testing.T) {
 	}
 	if old == 0 {
 		t.Error("the sample must hold the short tag by chance")
+	}
+}
+
+func TestOnlyCommentsAreHarmless(t *testing.T) {
+	for code, want := range map[string]bool{
+		"<?php // Silence is golden.":                   true,
+		"<?php\n# nothing\n/* a */ /* b */\n?>\n":       true,
+		"<?php /* a ?> b */":                            true,
+		"<?php":                                         true,
+		"<?php /**/ system($_GET[1]); /**/":             false,
+		"<?php // x\rsystem($_GET[1]);":                 false,
+		"<?php // x ?><?php system($_GET[1]);":          false,
+		"<?php #[A] function f() {}":                    false,
+		"<?php /* never closed":                         false,
+		"<?php /**/ ?> text":                            false,
+		"GIF89a <?php // x":                             false,
+		"<?php exit; ?> data kept by a security plugin": true,
+		"<?php exit; ?> data <?php system($_GET[1]);":   false,
+	} {
+		if got := harmless([]byte(code)); got != want {
+			t.Errorf("%q: %v, want %v", code, got, want)
+		}
+	}
+}
+
+func TestABlobNextToADecodingCall(t *testing.T) {
+	blob := strings.Repeat("QUJD", 250)
+	for code, want := range map[string]bool{
+		"$x = gzinflate('" + blob + "');":               true,
+		"$x = '" + blob + "'; EVAL ($x);":               true,
+		"$x = '" + blob + "';\n$y = base64_decode($z);": false,
+		"$x = base64_decode('" + blob[:996] + "');":     false,
+		"$x = '" + blob + "'; my_base64_decode_x($x);":  false,
+	} {
+		if got := decodedBlob([]byte(code)); got != want {
+			t.Errorf("%.40q: %v, want %v", code, got, want)
+		}
+	}
+	// 2 MB made to be slow for a regular expression: read at once.
+	start := time.Now()
+	hostile := []byte(strings.Repeat("eval("+blob[:999], 2000))
+	Suspicious(hostile)
+	if took := time.Since(start); took > 20*time.Second { // a second at most, ten times more with the race detector
+		t.Errorf("took %s", took)
+	}
+}
+
+func TestALargeImageIsSaidToBeReadInPart(t *testing.T) {
+	m := fstest.MapFS{"var/www/vhosts/x.test/httpdocs/a.jpg": {Data: make([]byte, 600<<10)}}
+	if s := site(Sites(context.Background(), m, now, DefaultLimits), "x.test"); s.ImagesInPart != 1 || s.SkippedLarge != 0 {
+		t.Fatalf("%+v", s)
+	}
+}
+
+// slowFS answers slowly under one folder.
+type slowFS struct {
+	fstest.MapFS
+	slow string
+}
+
+func (f slowFS) Open(name string) (fs.File, error) {
+	if strings.HasPrefix(name, f.slow) {
+		time.Sleep(15 * time.Millisecond)
+	}
+	return f.MapFS.Open(name)
+}
+
+func TestASlowSiteDoesNotTakeTheTimeOfTheOthers(t *testing.T) {
+	defer func(d time.Duration) { minShare = d }(minShare)
+	minShare = 0
+	m := fstest.MapFS{}
+	for i := range 1000 {
+		m["var/www/vhosts/a.test/httpdocs/"+strings.Repeat("x", i%7+1)+string(rune('a'+i%26))+strings.Repeat("y", i/26)+".php"] = file("<?php echo 1;", day)
+	}
+	for _, s := range []string{"b.test", "c.test", "d.test"} {
+		m["var/www/vhosts/"+s+"/httpdocs/x.php"] = file(shellPost, day)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 1200*time.Millisecond)
+	defer cancel()
+	r := Sites(ctx, slowFS{m, "var/www/vhosts/a.test"}, now, DefaultLimits)
+	if r.Status != StatusTimeout || r.NotScanned != 1 || r.NotScannedSites[0] != "a.test" {
+		t.Fatalf("status %s, not scanned %v", r.Status, r.NotScannedSites)
+	}
+	for _, s := range []string{"b.test", "c.test", "d.test"} {
+		if site(r, s).Suspicious != 1 {
+			t.Errorf("%s was not read", s)
+		}
 	}
 }

@@ -1,6 +1,7 @@
 package collectors
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -31,6 +32,9 @@ func labFS(t *testing.T) fstest.MapFS {
 			b, _ := os.ReadFile(p)
 			rel, _ := filepath.Rel(root, p)
 			m[filepath.ToSlash(rel)] = &fstest.MapFile{Data: b}
+			if filepath.Base(rel) == "cmdline" && strings.HasPrefix(string(b), "php-fpm: master") { // the capture holds no link
+				m[filepath.ToSlash(filepath.Dir(rel))+"/exe"] = &fstest.MapFile{Mode: fs.ModeSymlink, Data: []byte("/opt/plesk/php/8.4/sbin/php-fpm")}
+			}
 		}
 		return nil
 	})

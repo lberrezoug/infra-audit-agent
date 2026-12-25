@@ -93,7 +93,7 @@ func testPerm(t *testing.T, f *fakePlatform, now *time.Time) (permEnv, *fakeSyst
 	return permEnv{
 		Paths: permanent.Paths{Root: t.TempDir()}, System: sys, Client: f.client,
 		Now: func() time.Time { return *now },
-		Audit: func(args []string, _, _ io.Writer) int {
+		Audit: func(_ context.Context, args []string, _, _ io.Writer) int {
 			audits++
 			return map[bool]int{true: 0, false: 1}[os.WriteFile(args[1], []byte(`{"x":1}`), 0o600) == nil]
 		},
@@ -112,7 +112,7 @@ func installed(t *testing.T) (permEnv, *fakePlatform, *fakeSystem, *time.Time, *
 	if err := os.WriteFile(self, []byte("bin"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	env := remoteEnv{Audit: perm.Audit, Self: self, Fallback: filepath.Join(dir, "fallback.json"), TempDir: dir,
+	env := remoteEnv{Audit: func(a []string, o, e io.Writer) int { return perm.Audit(context.Background(), a, o, e) }, Self: self, Fallback: filepath.Join(dir, "fallback.json"), TempDir: dir,
 		Client: f.client, Getenv: func(string) string { return "" }, Perm: perm, IsRoot: func() bool { return true }}
 	var out, errb bytes.Buffer
 	if code := remote([]string{"--platform", f.srv.URL, "--code", goodCode}, &out, &errb, env); code != 0 {
@@ -153,7 +153,7 @@ func TestRunRefusesPermanentWithoutRoot(t *testing.T) {
 	defer f.srv.Close()
 	now := time.Now()
 	perm, _, _ := testPerm(t, f, &now)
-	env := remoteEnv{Audit: perm.Audit, Client: f.client, Getenv: func(string) string { return "" }, Perm: perm, IsRoot: func() bool { return false }}
+	env := remoteEnv{Audit: func(a []string, o, e io.Writer) int { return perm.Audit(context.Background(), a, o, e) }, Client: f.client, Getenv: func(string) string { return "" }, Perm: perm, IsRoot: func() bool { return false }}
 	var out, errb bytes.Buffer
 	if code := remote([]string{"--platform", f.srv.URL, "--code", goodCode}, &out, &errb, env); code != 2 || perm.Paths.Installed() {
 		t.Fatalf("exit %d installed %v", code, perm.Paths.Installed())
@@ -306,7 +306,7 @@ func TestFlushKeepsAuditsOnAPassingRefusal(t *testing.T) {
 
 func TestAKilledAuditIsNotStartedAgainAtEveryPass(t *testing.T) {
 	perm, _, _, now, audits := installed(t)
-	perm.Audit = func(args []string, _, _ io.Writer) int {
+	perm.Audit = func(_ context.Context, args []string, _, _ io.Writer) int {
 		*audits++
 		st := perm.Paths.LoadState()
 		if st.Pending || !st.LastFull.Equal(*now) {
@@ -390,5 +390,56 @@ func TestFlushDropsAnAuditTooLargeAndSendsTheNext(t *testing.T) {
 	tick(&out, &errb, perm)
 	if items, _ := box.List(); len(items) != 0 || f.audits != sent+1 {
 		t.Fatalf("waiting %v, sent %d: %s", items, f.audits-sent, errb.String())
+	}
+}
+
+func TestOrdersAreHeardDuringALongAudit(t *testing.T) {
+	for name, c := range map[string]struct {
+		answer, body string
+		code         int
+		removed      bool
+	}{
+		"nothing new": {`{"orders":{}}`, "", 200, false},
+		"uninstall":   {`{"orders":{"uninstall":true}}`, "", 200, true},
+		"revoked":     {"", `{"error":"x","revoked":true}`, 401, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			perm, f, _, now, _ := installed(t)
+			perm.BeatEvery = 5 * time.Millisecond
+			f.answer = `{"orders":{"audit":true,"deep":true}}`
+			stopped := false
+			perm.Audit = func(ctx context.Context, args []string, _, _ io.Writer) int {
+				f.mu.Lock()
+				first := len(f.beats)
+				f.answer, f.beatBody, f.beatCode = c.answer, c.body, c.code
+				f.mu.Unlock()
+				for range 400 {
+					select {
+					case <-ctx.Done():
+						stopped = true
+						return 1
+					case <-time.After(5 * time.Millisecond):
+					}
+					f.mu.Lock()
+					n := len(f.beats)
+					f.mu.Unlock()
+					if !c.removed && n >= first+2 {
+						break
+					}
+				}
+				_ = os.WriteFile(args[1], []byte(`{"x":1}`), 0o600)
+				return 0
+			}
+			*now = now.Add(time.Hour)
+			var out, errb bytes.Buffer
+			tick(&out, &errb, perm)
+			_, err := os.Stat(perm.Paths.Binary())
+			if gone := errors.Is(err, os.ErrNotExist); gone != c.removed || stopped != c.removed {
+				t.Fatalf("removed %v, audit stopped %v: %s %s", gone, stopped, out.String(), errb.String())
+			}
+			if !c.removed && f.audits != 2 { // the first one was sent by the installation
+				t.Errorf("%d audits sent", f.audits)
+			}
+		})
 	}
 }

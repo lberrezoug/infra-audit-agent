@@ -327,3 +327,16 @@ func TestAnUnknownLogFormatIsSaid(t *testing.T) {
 		}
 	}
 }
+
+func TestTheMemoryOfTheReaderIsBounded(t *testing.T) {
+	a := NewAnalyzer([]string{"x.test"})
+	add := a.Begin()
+	for i := range maxAccounts + 10 {
+		at := time.Date(2026, 12, 9, 1, 0, 0, 0, time.UTC)
+		add(Line{Time: at, Text: smtpAuth(at, fmt.Sprintf("Q%d", i), "192.0.2.1", fmt.Sprintf("u%d@x.test", i))})
+	}
+	a.Commit()
+	if n := len(a.total.domains["x.test"].smtp); n != maxAccounts || a.Lines().Unparsed != 10 {
+		t.Errorf("%d accounts kept, %d lines said to be left out", n, a.Lines().Unparsed)
+	}
+}

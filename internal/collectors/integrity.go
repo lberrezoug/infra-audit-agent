@@ -74,7 +74,7 @@ func (c Integrity) Collect(ctx context.Context, d collect.Deps) (map[string]any,
 		for _, s := range r.Sites {
 			sites = append(sites, map[string]any{
 				"domain": s.Domain, "php_files": s.PHPFiles, "suspicious": s.Suspicious,
-				"suspicious_recent_30d": s.SuspiciousRecent, "images_with_php": s.ImagesWithPHP, "php_in_static_dirs": s.PHPInStaticDirs, "skipped_large": s.SkippedLarge, "unreadable": s.Unreadable,
+				"suspicious_recent_30d": s.SuspiciousRecent, "images_with_php": s.ImagesWithPHP, "php_in_static_dirs": s.PHPInStaticDirs, "skipped_large": s.SkippedLarge, "images_in_part": s.ImagesInPart, "unreadable": s.Unreadable,
 			})
 		}
 		ws["sites"] = sites
@@ -151,7 +151,9 @@ var (
 	}
 )
 
-var acmeJob = regexp.MustCompile(`"?/\S*/\.acme\.sh"?/acme\.sh\s+--cron\b`)
+// acmeJob is the renewal job acme.sh installs in the home folder of an account,
+// at the start of the command: anywhere else the same name proves nothing.
+var acmeJob = regexp.MustCompile(`^"?/(?:root|(?:home|var/www/vhosts)/[A-Za-z0-9._-]+)/\.acme\.sh"?/acme\.sh\s+--cron\b`)
 
 // suspiciousCron reports whether a crontab line runs something an attacker
 // typically leaves behind. A plain wget or curl of a website is normal.
