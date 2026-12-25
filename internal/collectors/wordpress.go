@@ -158,19 +158,26 @@ const maxWalk = 200000
 // phpInUploads counts PHP files under wp-content/uploads, where none should
 // be. It refuses a linked directory and gives up (ok false) on a very large
 // tree or when the audit runs out of time; unreadable counts the
-// directories that could not be listed.
+// directories that could not be listed, linked ones included.
 func phpInUploads(ctx context.Context, fsys fs.FS, root string) (n, unreadable int, ok bool) {
 	dir := strings.TrimPrefix(path.Join(root, "wp-content/uploads"), "/")
 	if !safefs.IsRealDir(fsys, dir) {
 		return 0, 0, false
 	}
+	linked := 0
 	w, err := safefs.Walk(ctx, fsys, dir, maxWalk, func(p string, e fs.DirEntry) error {
-		if e.Type().IsRegular() && scan.IsPHP(p) {
+		switch link := e.Type()&fs.ModeSymlink != 0; {
+		case scan.IsPHP(p) && (link || e.Type().IsRegular()):
 			n++
+		case link:
+			// A linked folder is not entered: what it shows is unknown.
+			if info, err := fs.Stat(fsys, p); err == nil && info.IsDir() {
+				linked++
+			}
 		}
 		return nil
 	})
-	return n, w.Unreadable, err == nil
+	return n, w.Unreadable + linked, err == nil
 }
 
 // uploadsMissing tells a site without uploads folder from one whose folder was not searched.

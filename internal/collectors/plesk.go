@@ -134,13 +134,16 @@ func parsePleskVersion(b []byte) (string, error) {
 	return string(m[1]), nil
 }
 
-var repairRe = regexp.MustCompile(`Error messages: (\d+); Warnings: (\d+)`)
+// The summary is the last line of its form: the lines above may name files,
+// whose names are chosen by the hosted sites.
+var repairRe = regexp.MustCompile(`(?m)^Error messages: (\d+); Warnings: (\d+)`)
 
 func parseRepairSummary(b []byte) (errs, warns int, ok bool) {
-	m := repairRe.FindSubmatch(b)
-	if m == nil {
+	all := repairRe.FindAllSubmatch(b, -1)
+	if all == nil {
 		return 0, 0, false
 	}
+	m := all[len(all)-1]
 	errs, _ = strconv.Atoi(string(m[1]))
 	warns, _ = strconv.Atoi(string(m[2]))
 	return errs, warns, true

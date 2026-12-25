@@ -97,3 +97,27 @@ func TestRootKeepsLinkAwareStat(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestAParentSwappedForALinkIsRefused(t *testing.T) {
+	r := realRoot(t)
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "x"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(dir, filepath.Join(r.dir, "swapped")); err != nil {
+		t.Fatal(err)
+	}
+	// Straight to the open, as when the link appears after the check of the parents.
+	if f, err := r.openNoFollow("swapped/x", false); err == nil {
+		_ = f.Close()
+		t.Fatal("a linked parent was followed")
+	}
+	if err := os.WriteFile(filepath.Join(r.dir, "sub", "y"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f, err := r.openNoFollow("sub/y", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = f.Close()
+}

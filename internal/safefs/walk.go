@@ -41,6 +41,10 @@ func ReadDir(fsys fs.FS, name string, max int) ([]fs.DirEntry, error) {
 	return out, nil
 }
 
+// maxPending bounds the names of the folders waiting to be entered: whoever
+// creates them chooses their number and length, and they are held in memory.
+var maxPending = 64 << 20
+
 // Walked tells what a Walk visited.
 type Walked struct {
 	Entries    int // entries read, directories included
@@ -51,18 +55,20 @@ type Walked struct {
 // following a link: a linked directory is passed to fn but not entered. fn
 // may return fs.SkipDir to leave a directory out, or fs.SkipAll to stop.
 // Directories are read in batches and one at a time; the walk stops with
-// ErrLimit once more than max entries were read, or with the context error.
+// ErrLimit once more than max entries were read or the folders still to enter
+// take too much memory, or with the context error.
 // A directory that cannot be read is counted in Walked.Unreadable.
 func Walk(ctx context.Context, fsys fs.FS, root string, max int, fn func(name string, d fs.DirEntry) error) (Walked, error) {
 	var w Walked
-	stack := []string{root}
+	stack, pending := []string{root}, len(root)
 	for len(stack) > 0 {
 		dir := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
+		pending -= len(dir)
 		if err := ctx.Err(); err != nil {
 			return w, err
 		}
-		sub, err := walkDir(ctx, fsys, dir, max, &w, fn)
+		sub, err := walkDir(ctx, fsys, dir, max, &w, &pending, fn)
 		if errors.Is(err, fs.SkipAll) {
 			return w, nil
 		}
@@ -75,7 +81,7 @@ func Walk(ctx context.Context, fsys fs.FS, root string, max int, fn func(name st
 }
 
 // walkDir lists one directory and returns the subdirectories to enter.
-func walkDir(ctx context.Context, fsys fs.FS, dir string, max int, w *Walked, fn func(string, fs.DirEntry) error) ([]string, error) {
+func walkDir(ctx context.Context, fsys fs.FS, dir string, max int, w *Walked, pending *int, fn func(string, fs.DirEntry) error) ([]string, error) {
 	d, err := OpenDir(fsys, dir)
 	if err != nil {
 		w.Unreadable++
@@ -99,6 +105,9 @@ func walkDir(ctx context.Context, fsys fs.FS, dir string, max int, w *Walked, fn
 			case err != nil:
 				return nil, err
 			case e.IsDir(): // a link is not a directory entry
+				if *pending += len(name); *pending > maxPending {
+					return nil, ErrLimit
+				}
 				sub = append(sub, name)
 			}
 		}

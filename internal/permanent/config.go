@@ -58,6 +58,8 @@ type State struct {
 	// Pending is an audit asked from the platform and not run yet.
 	Pending     bool `json:"pending,omitempty"`
 	PendingDeep bool `json:"pending_deep,omitempty"`
+	// DeepFailed: the last audit was a deep one and it did not reach its end.
+	DeepFailed bool `json:"deep_failed,omitempty"`
 	// A failed update of this version is tried again only after UpdateNext.
 	UpdateVersion string    `json:"update_version,omitempty"`
 	UpdateFails   int       `json:"update_fails,omitempty"`
@@ -121,6 +123,16 @@ func (p Paths) LoadState() State {
 		s.Frac = 0
 	}
 	return s
+}
+
+// ForgetFuture drops the dates later than now: the clock was wrong when they were
+// written, and no audit would run until then.
+func (s *State) ForgetFuture(now time.Time) {
+	for _, t := range []*time.Time{&s.LastFull, &s.LastDeep} {
+		if t.After(now) {
+			*t = time.Time{}
+		}
+	}
 }
 
 // SaveState writes the state (mode 0600).

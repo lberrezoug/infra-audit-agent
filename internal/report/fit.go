@@ -24,7 +24,22 @@ func Encode(doc Document) ([]byte, error) {
 	return b.Bytes(), err
 }
 
-func containers(b []byte) int { return bytes.Count(b, []byte("[")) + bytes.Count(b, []byte("{")) }
+// containers counts the lists and objects of an encoded document. Brackets
+// inside a text are not counted: a site chooses some of these texts.
+func containers(b []byte) int {
+	n, text := 0, false
+	for i := 0; i < len(b); i++ {
+		switch c := b[i]; {
+		case text && c == '\\':
+			i++ // the next byte is escaped
+		case c == '"':
+			text = !text
+		case !text && (c == '[' || c == '{'):
+			n++
+		}
+	}
+	return n
+}
 
 // Fit encodes the document within these limits: hosted sites choose how much
 // some lists hold, and an audit that is too large would be refused whole. The

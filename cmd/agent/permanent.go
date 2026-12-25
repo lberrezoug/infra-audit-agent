@@ -74,6 +74,7 @@ func tick(stdout, stderr io.Writer, env permEnv) int {
 	removeLeftovers(env.Paths)
 	st := env.Paths.LoadState()
 	now := env.Now()
+	st.ForgetFuture(now)
 	box := env.Paths.Outbox()
 	if n, err := box.Prune(now); err != nil {
 		fmt.Fprintln(stderr, err)
@@ -117,10 +118,12 @@ func tick(stdout, stderr io.Writer, env permEnv) int {
 
 	ran := false
 	if st.Pending || cfg.Schedule.FullDue(now, st.LastFull, st.Frac) {
-		deep := st.PendingDeep || cfg.Schedule.DeepDue(now, st.LastDeep)
+		// A deep audit that did not reach its end leaves the next turn to an ordinary
+		// one: the server is not left without any audit.
+		deep := st.PendingDeep || cfg.Schedule.DeepDue(now, st.LastDeep) && !st.DeepFailed
 		// Saved before the audit: an audit killed (memory, time limit) is not
 		// started again at every pass; the next one runs at the next slot.
-		st.LastFull, st.Pending, st.PendingDeep = now, false, false
+		st.LastFull, st.Pending, st.PendingDeep, st.DeepFailed = now, false, false, deep
 		saveState(env, st, stderr)
 		ctx, stop := context.WithCancel(context.Background())
 		during := func() mail { return mail{} }
@@ -145,7 +148,7 @@ func tick(stdout, stderr io.Writer, env permEnv) int {
 		if err != nil {
 			fmt.Fprintf(stderr, "audit failed, the next one runs at the planned time: %v\n", err)
 		} else if deep {
-			st.LastDeep = now
+			st.LastDeep, st.DeepFailed = now, false
 			saveState(env, st, stderr)
 		}
 		ran = true

@@ -37,11 +37,17 @@ func (Apps) Collect(ctx context.Context, d collect.Deps) (map[string]any, error)
 	if domains == nil {
 		notes = append(notes, "hosted domains could not be listed")
 	}
-	probes := newAppProbes(ctx)
-	defer probes.end()
 	laravel := []any{}
 	apps, cut, ok := findLaravel(ctx, d.FS)
+	probes := newAppProbes(ctx) // after the search: it must not take their time
+	defer probes.end()
+	probes.share(apps)
+	packages := packageBudget{used: map[string]int{}}
 	for _, app := range apps {
+		if ctx.Err() != nil {
+			ok = false // some would be missing: unknown
+			break
+		}
 		// The folder name is chosen by the customer: hidden when it would trip the privacy filter.
 		l := map[string]any{"path": siteText("path", app)}
 		if b, err := safefs.ReadFile(d.FS, app+"/composer.lock", 4<<20); err == nil {
@@ -49,7 +55,7 @@ func (Apps) Collect(ctx context.Context, d collect.Deps) (map[string]any, error)
 				l["version"] = v
 			}
 		}
-		l["deps"] = deps.ReadComposer(d.FS, app).Facts()
+		l["deps"] = packages.keep(vhostFolder(app), deps.ReadComposer(d.FS, app)).Facts()
 		if b, err := safefs.ReadFile(d.FS, app+"/.env", 256<<10); err == nil {
 			env := readEnv(b)
 			if t := envToken(env["APP_ENV"]); t != "" {
@@ -106,7 +112,7 @@ func (Apps) Collect(ctx context.Context, d collect.Deps) (map[string]any, error)
 			kv := colonPairs(info)
 			n["version"], n["mode"], n["enabled"] = kv["Version"], kv["Mode"], kv["Node.js"] == "enabled"
 			n["doc_root_is_app_root"] = kv["Document root"] != "" && kv["Document root"] == kv["Application root"]
-			n["deps"] = nodeDeps(d, sites[fl[0]].root, kv["Document root"], kv["Application root"])
+			n["deps"] = packages.keep(vhostFolder(sites[fl[0]].root), nodeDeps(d, sites[fl[0]].root, kv["Document root"], kv["Application root"])).Facts()
 			n["exposed_files"] = probes.exposed(d, sites[fl[0]], fl[0], exposure.Node(kv["Startup file"]))
 		}
 		node = append(node, n)
@@ -193,8 +199,8 @@ func sortedKeys(m map[string]hostedSite) []string {
 // nodeDeps reads the lock file of a Node.js application. Plesk gives the
 // document and application roots relative to the subscription; the
 // subscription folder is the site's document root minus its relative part.
-func nodeDeps(d collect.Deps, wwwRoot, docRoot, appRoot string) map[string]any {
-	missing := map[string]any{"status": "unresolved", "ecosystem": "npm"} // folder not found: unknown
+func nodeDeps(d collect.Deps, wwwRoot, docRoot, appRoot string) deps.Result {
+	missing := deps.Result{Status: "unresolved", Ecosystem: "npm"} // folder not found: unknown
 	clean := func(p string) bool {
 		return strings.HasPrefix(p, "/") && !strings.Contains(p, "..") && path.Clean(p) == p
 	}
@@ -205,11 +211,48 @@ func nodeDeps(d collect.Deps, wwwRoot, docRoot, appRoot string) map[string]any {
 	if !ok || !strings.HasPrefix(base, "var/www/vhosts/") {
 		return missing
 	}
-	return deps.ReadNPM(d.FS, path.Join(base, appRoot)).Facts()
+	return deps.ReadNPM(d.FS, path.Join(base, appRoot))
 }
 
 // laravelWalkLimit bounds the entries listed in one site to find Laravel projects.
 var laravelWalkLimit = 200000
+
+// A customer can create any number of applications: beyond these bounds a site
+// is said to be searched in part, and the others keep their time and room.
+var (
+	maxSiteApps     = 25
+	siteSearchTime  = time.Minute
+	maxSitePackages = 10_000
+	maxAllPackages  = 60_000
+)
+
+// vhostFolder is the folder of the site that holds p, "" outside the sites.
+func vhostFolder(p string) string {
+	rest, ok := strings.CutPrefix(p, "var/www/vhosts/")
+	if !ok {
+		return ""
+	}
+	name, _, _ := strings.Cut(rest, "/")
+	return name
+}
+
+// packageBudget bounds the packages held in memory for all the applications.
+type packageBudget struct {
+	used map[string]int // per site folder
+	all  int
+}
+
+// keep returns r, or the status "too_large" without its list once the site or
+// the server has used its room.
+func (b *packageBudget) keep(site string, r deps.Result) deps.Result {
+	n := len(r.Packages)
+	if b.used[site]+n > maxSitePackages || b.all+n > maxAllPackages {
+		return deps.Result{Status: deps.StatusTooLarge, Ecosystem: r.Ecosystem}
+	}
+	b.used[site] += n
+	b.all += n
+	return r
+}
 
 // findLaravel looks for Laravel projects (an "artisan" file) two or three
 // levels under /var/www/vhosts. cut lists the folders of the sites whose search
@@ -229,12 +272,18 @@ func findLaravel(ctx context.Context, fsys fs.FS) (apps, cut []string, ok bool) 
 			continue
 		}
 		site := root + "/" + folder.Name()
-		w, err := safefs.Walk(ctx, fsys, site, laravelWalkLimit, func(p string, e fs.DirEntry) error {
+		found, more := 0, false
+		siteCtx, done := context.WithTimeout(ctx, siteSearchTime)
+		w, err := safefs.Walk(siteCtx, fsys, site, laravelWalkLimit, func(p string, e fs.DirEntry) error {
 			depth := strings.Count(strings.TrimPrefix(p, root+"/"), "/") + 1
 			switch {
 			case e.IsDir() && depth >= 4:
 				return fs.SkipDir // deeper folders are not searched
 			case (depth == 3 || depth == 4) && path.Base(p) == "artisan" && !e.IsDir():
+				if found++; found > maxSiteApps {
+					more = true
+					return fs.SkipAll
+				}
 				dir := path.Dir(p)
 				if b, err := safefs.ReadFile(fsys, dir+"/composer.json", 1<<20); err == nil && strings.Contains(string(b), "laravel/framework") {
 					apps = append(apps, dir)
@@ -242,11 +291,12 @@ func findLaravel(ctx context.Context, fsys fs.FS) (apps, cut []string, ok bool) 
 			}
 			return nil
 		})
+		done()
 		if ctx.Err() != nil {
 			sort.Strings(apps)
 			return apps, cut, false
 		}
-		if err != nil || w.Unreadable > 0 {
+		if err != nil || more || w.Unreadable > 0 {
 			cut = append(cut, folder.Name())
 		}
 	}
@@ -294,17 +344,36 @@ type appProbes struct {
 	ctx  context.Context
 	end  context.CancelFunc
 	used map[string]time.Duration
-	cut  bool // an application was left out
+	site time.Duration // for all the applications of one site
+	cut  bool          // an application was left out
 }
+
+// share divides the time between the sites that hold applications.
+func (p *appProbes) share(apps []string) {
+	folders := map[string]bool{}
+	for _, a := range apps {
+		folders[vhostFolder(a)] = true
+	}
+	p.site = fairShare(appsBudget, len(folders), appSiteBudget)
+}
+
+// fairShare is the part of the time left that one of n sites may use: at least
+// a few seconds, at most limit.
+func fairShare(left time.Duration, n int, limit time.Duration) time.Duration {
+	return min(limit, max(left/time.Duration(max(n, 1)), min(limit, minSiteShare)))
+}
+
+// minSiteShare is enough for a site that answers normally.
+const minSiteShare = 3 * time.Second
 
 func newAppProbes(ctx context.Context) *appProbes {
 	ctx, end := context.WithTimeout(ctx, appsBudget)
-	return &appProbes{ctx: ctx, end: end, used: map[string]time.Duration{}}
+	return &appProbes{ctx: ctx, end: end, used: map[string]time.Duration{}, site: appSiteBudget}
 }
 
 // exposed probes within the time left for the site; nil means unknown.
 func (p *appProbes) exposed(d collect.Deps, site hostedSite, dom string, checks []exposure.Check) []any {
-	left := appSiteBudget - p.used[dom]
+	left := p.site - p.used[dom]
 	if left <= 0 || p.ctx.Err() != nil {
 		p.cut = true
 		return nil

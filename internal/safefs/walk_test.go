@@ -112,3 +112,19 @@ func TestWalkFromTheCurrentDirectory(t *testing.T) {
 		t.Fatalf("names = %v, want %v", names, want)
 	}
 }
+
+func TestWalkBoundsTheFoldersKeptInMemory(t *testing.T) {
+	defer func(n int) { maxPending = n }(maxPending)
+	m := fstest.MapFS{}
+	for i := range 100 {
+		m["r/"+strings.Repeat("d", 200)+strconv.Itoa(i)+"/x"] = &fstest.MapFile{}
+	}
+	maxPending = 30_000
+	if _, w, err := walkNames(t, m, "r", 1000, ""); err != nil || w.Entries != 200 {
+		t.Fatalf("%+v %v", w, err)
+	}
+	maxPending = 10_000
+	if _, _, err := walkNames(t, m, "r", 1000, ""); !errors.Is(err, ErrLimit) {
+		t.Fatalf("err %v", err)
+	}
+}

@@ -260,7 +260,7 @@ func TestLogsHostileFiles(t *testing.T) {
 		t.Errorf("huge file: %s %v", kinds(f), f["partial"])
 	}
 	// All the bytes count in the budget, those of a skipped line included.
-	s := &logScan{now: now, since: now.AddDate(0, 0, -7), rows: map[logKey]*logCount{}, budget: 100000}
+	s := &logScan{now: now, since: now.AddDate(0, 0, -7), rows: map[logKey]*logCount{}, budget: 100000, share: 100000}
 	fsys := fstest.MapFS{"a": file(strings.Repeat("x", 90000)), "b": file(strings.Repeat("x", 90000)), "c": file("x")}
 	for _, n := range []string{"a", "b", "c"} {
 		s.file(context.Background(), fsys, n, "", webKinds)
@@ -270,7 +270,7 @@ func TestLogsHostileFiles(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if s = (&logScan{budget: 1000}); true {
+	if s = (&logScan{budget: 1000, share: 1000}); true {
 		s.file(ctx, fsys, "a", "", webKinds)
 	}
 	if s.files != 0 || !s.partial {

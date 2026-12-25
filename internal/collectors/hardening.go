@@ -57,7 +57,11 @@ func (Hardening) Collect(ctx context.Context, d collect.Deps) (map[string]any, e
 		f["mounts"] = tmpMounts(b)
 	}
 	f["mac"] = macState(d.FS)
-	f["ld_preload_entries"] = preloadEntries(d.FS)
+	if n, ok := preloadEntries(d.FS); ok {
+		f["ld_preload_entries"] = n
+	} else {
+		notes = append(notes, "the libraries loaded into every program could not be read (/etc/ld.so.preload)")
+	}
 	if n, ok := processesFromTmp(d.FS); ok {
 		f["processes_from_tmp"] = n
 	}
@@ -101,9 +105,10 @@ var nopasswdAll = regexp.MustCompile(`\bNOPASSWD:(\s*[A-Z_]+:)*\s*ALL\s*$`)
 var sudoComment = regexp.MustCompile(`#[^0-9].*$|#$`)
 
 // sudoNopasswdAll counts the sudo rules that give every command without a
-// password, in /etc/sudoers and /etc/sudoers.d.
-func sudoNopasswdAll(fsys fs.FS) (int, bool) {
-	files := []string{"etc/sudoers"}
+// password, in /etc/sudoers and /etc/sudoers.d. ok is false when a file could
+// not be read and no such rule was found elsewhere.
+func sudoNopasswdAll(fsys fs.FS) (count int, ok bool) {
+	files, whole := []string{"etc/sudoers"}, true
 	if es, err := safefs.ReadDir(fsys, "etc/sudoers.d", 1000); err == nil {
 		for _, e := range es {
 			// sudo skips names with a dot or ending with "~" (man sudoers, #includedir).
@@ -111,11 +116,19 @@ func sudoNopasswdAll(fsys fs.FS) (int, bool) {
 				files = append(files, "etc/sudoers.d/"+e.Name())
 			}
 		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		whole = false
 	}
 	n, read := 0, false
 	for _, name := range files {
+		name, err := safefs.Resolve(fsys, name) // sudo follows a link
+		if err != nil {
+			whole = false
+			continue
+		}
 		b, err := safefs.ReadFile(fsys, name, 1<<20)
 		if err != nil {
+			whole = false
 			continue
 		}
 		read = true
@@ -130,7 +143,7 @@ func sudoNopasswdAll(fsys fs.FS) (int, bool) {
 			}
 		}
 	}
-	return n, read
+	return n, read && (whole || n > 0)
 }
 
 // tmpMounts reads /proc/1/mounts (/proc/mounts is a link, which the agent never follows) and tells, for /tmp and /dev/shm, whether they are separate mounts
@@ -163,11 +176,16 @@ func macState(fsys fs.FS) map[string]any {
 }
 
 // preloadEntries counts the libraries listed in /etc/ld.so.preload, loaded
-// into every program: a classic hiding place of user-space rootkits.
-func preloadEntries(fsys fs.FS) int {
+// into every program: a classic hiding place of user-space rootkits. ok is false
+// when the file is there and cannot be read: the loader follows a link, the agent
+// does not, and zero would hide it.
+func preloadEntries(fsys fs.FS) (count int, ok bool) {
 	b, err := safefs.ReadFile(fsys, "etc/ld.so.preload", 1<<20)
+	if errors.Is(err, fs.ErrNotExist) {
+		return 0, true
+	}
 	if err != nil {
-		return 0
+		return 0, false
 	}
 	n := 0
 	for _, l := range strings.Split(string(b), "\n") {
@@ -175,7 +193,7 @@ func preloadEntries(fsys fs.FS) int {
 			n++
 		}
 	}
-	return n
+	return n, true
 }
 
 var tmpDirs = regexp.MustCompile(`^/(tmp|var/tmp|dev/shm)/`)

@@ -292,11 +292,14 @@ var (
 	postdropRe = regexp.MustCompile(`^#!/bin/(?:ba)?sh\n# PLESK_POSTDROP_WRAPPER\nexec "(/usr/lib(?:64)?/plesk-9\.0/sendmail/postdrop)" "\$@"\n?$`)
 )
 
+// pleskOwner is the answer of "dpkg -S" or "rpm -qf" for a file of Plesk.
+var pleskOwner = regexp.MustCompile(`^(?:plesk|psa)-[A-Za-z0-9.+_-]+(?::[a-z0-9]+)?(?:: /|\n?$)`)
+
 // replacedByPlesk says whether an altered program is the one Plesk installs in
 // its place. It is proved, never assumed from the name: suexec must be the very
-// file of the Plesk package, itself not altered; postdrop must be exactly the
-// known wrapper.
-func replacedByPlesk(fsys fs.FS, p string, altered []string) bool {
+// file of the Plesk package, itself not altered and owned by that package
+// (ofPlesk); postdrop must be exactly the known wrapper.
+func replacedByPlesk(fsys fs.FS, p string, altered []string, ofPlesk func(string) bool) bool {
 	switch p {
 	case "/usr/sbin/suexec", "/usr/lib/apache2/suexec":
 		got, err := safefs.ReadFile(fsys, strings.TrimPrefix(p, "/"), maxProgram)
@@ -308,7 +311,7 @@ func replacedByPlesk(fsys fs.FS, p string, altered []string) bool {
 			if contains(altered, own) {
 				continue
 			}
-			if want, err := safefs.ReadFile(fsys, strings.TrimPrefix(own, "/"), maxProgram); err == nil && bytes.Equal(got, want) {
+			if want, err := safefs.ReadFile(fsys, strings.TrimPrefix(own, "/"), maxProgram); err == nil && bytes.Equal(got, want) && ofPlesk(own) {
 				return true
 			}
 		}
@@ -331,7 +334,8 @@ func replacedByPlesk(fsys fs.FS, p string, altered []string) bool {
 // rewrittenByPython says whether an altered cache file is the one Python writes
 // again by itself: its source belongs to the package, is unaltered, and the cache
 // carries the date and size of that source. Any other one stays an altered
-// program: Python would run it.
+// program: Python would run it. Whoever writes the file can copy these fields, so
+// these files are counted apart (altered_bytecode), never said to be verified.
 func rewrittenByPython(fsys fs.FS, p string, altered []string, gone map[string]bool) bool {
 	m := bytecodeRe.FindStringSubmatch(p)
 	if m == nil {
@@ -374,13 +378,16 @@ func packageFacts(ctx context.Context, d collect.Deps) map[string]any {
 	if err != nil || res.Truncated || (res.ExitCode != 0 && res.ExitCode != 1) {
 		return map[string]any{"status": "error"}
 	}
-	return parseDpkgVerify(d.FS, res.Stdout)
+	return parseDpkgVerify(d.FS, res.Stdout, func(p string) bool {
+		owner, err := run(ctx, d, strings.TrimSuffix(id, "-verify")+"-owner", p)
+		return err == nil && pleskOwner.Match(owner)
+	})
 }
 
 // parseDpkgVerify reads "dpkg -V" or "rpm -Va" lines: nine check characters
 // (the third is "5" when the digest differs) or "missing", an optional file
 // attribute ("c" for configuration files; rpm also has d, g, l, r), then the path.
-func parseDpkgVerify(fsys fs.FS, b []byte) map[string]any {
+func parseDpkgVerify(fsys fs.FS, b []byte, ofPlesk func(string) bool) map[string]any {
 	other, conf, missing, bytecode := 0, 0, 0, 0
 	altered := []string{}     // system programs and libraries
 	gone := map[string]bool{} // files no longer there
@@ -414,7 +421,7 @@ func parseDpkgVerify(fsys fs.FS, b []byte) map[string]any {
 			bytecode++
 			continue
 		}
-		if replacedByPlesk(fsys, p, altered) {
+		if replacedByPlesk(fsys, p, altered, ofPlesk) {
 			byPlesk++
 			continue
 		}

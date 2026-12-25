@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime/debug"
 	"syscall"
 	"time"
 
@@ -27,7 +28,12 @@ const usage = `usage:
   agent uninstall   (removes the permanent agent, even offline)
 `
 
+// memoryGoal is where the collector of the language works harder: under the limit
+// of the service (MemoryMax), so that a peak slows the audit instead of ending it.
+const memoryGoal = 700 << 20
+
 func main() {
+	debug.SetMemoryLimit(memoryGoal)
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 

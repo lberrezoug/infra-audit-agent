@@ -2,7 +2,8 @@
 # Development helper: every Go tool runs inside the official Docker image.
 set -euo pipefail
 cd "$(dirname "$0")"
-IMAGE="golang:1.27-bookworm"
+# Pinned by digest: a tag can be moved. Bump both together.
+IMAGE="golang:1.27-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f"
 VERSION="${VERSION:-$(git describe --tags --always --dirty 2>/dev/null || echo dev)}"
 run() {
   docker run --rm -u "$(id -u):$(id -g)" \

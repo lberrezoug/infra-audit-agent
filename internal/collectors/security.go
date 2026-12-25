@@ -347,7 +347,7 @@ func scope(host string) string {
 }
 
 // The name in the middle is typed by the visitor: only both ends are trusted.
-var sshLoginRe = regexp.MustCompile(`^(Failed|Accepted) (password|publickey) for .* from ([0-9A-Fa-f:.]+) port \d+ ssh2(?:: [\w-]+ SHA256:[\w+/=]+)?$`)
+var sshLoginRe = regexp.MustCompile(`^(Failed|Accepted) (password|publickey|keyboard-interactive(?:/\w+)?) for .* from ([0-9A-Fa-f:.]+) port \d+ ssh2(?:: [\w-]+ SHA256:[\w+/=]+)?$`)
 
 // parseSSHJournal counts failed and successful logins; source addresses are
 // reduced to their /24 or /48 network before counting.
@@ -358,11 +358,13 @@ func parseSSHJournal(b []byte) (failed, sources, passwordLogins, keyLogins int) 
 		if m == nil {
 			continue
 		}
+		// "keyboard-interactive/pam" asks for the password too, through PAM.
+		typed := m[2] != "publickey"
 		switch {
-		case m[1] == "Failed" && m[2] == "password":
+		case m[1] == "Failed" && typed:
 			failed++
 			nets[privacy.TruncateIP(m[3])] = true
-		case m[1] == "Accepted" && m[2] == "password":
+		case m[1] == "Accepted" && typed:
 			passwordLogins++
 		case m[1] == "Accepted":
 			keyLogins++

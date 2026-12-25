@@ -15,7 +15,12 @@ var DomainPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a
 var (
 	tokenPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 	unitPattern  = regexp.MustCompile(`^(ssh|sshd)$`)
+	pleskFile    = regexp.MustCompile(`^/usr/lib(64)?/plesk-9\.0/[a-z][a-z/-]{0,60}$`)
 )
+
+// localMailDomains lists the names whose mail Plesk delivers on this server.
+const localMailDomains = "select lower(ld.name) from domains ld join DomainServices ls on ls.dom_id = ld.id and ls.type = 'mail' and ls.status = 0 " +
+	"union select lower(la.name) from domain_aliases la join DomainServices ls on ls.dom_id = la.dom_id and ls.type = 'mail' and ls.status = 0 where la.mail = 'true'"
 
 const (
 	plesk   = "/usr/sbin/plesk"
@@ -88,6 +93,9 @@ func Allowlist() []Spec {
 		// One line per package: name, epoch:version-release, vendor (man rpm, "--queryformat").
 		{ID: "rpm-packages", Path: "/usr/bin/rpm", Args: []string{"-qa", "--queryformat", `%{NAME}\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}\t%{VENDOR}\n`}, Timeout: 120 * time.Second},
 		{ID: "rpm-verify", Path: "/usr/bin/rpm", Args: []string{"-Va"}, Timeout: 600 * time.Second},
+		// Package that owns a program of Plesk (man dpkg-query, man rpm).
+		{ID: "rpm-owner", Path: "/usr/bin/rpm", Args: []string{"-qf", "--queryformat", `%{NAME}\n`, "{}"}, ExtraPattern: pleskFile},
+		{ID: "dpkg-owner", Path: "/usr/bin/dpkg", Args: []string{"-S", "{}"}, ExtraPattern: pleskFile},
 		{ID: "dpkg-verify", Path: "/usr/bin/dpkg", Args: []string{"-V"}, Timeout: 600 * time.Second},
 		{ID: "imunify-version", Path: "/usr/bin/imunify-antivirus", Args: []string{"version"}, Timeout: 60 * time.Second},
 		{ID: "imunify-malicious", Path: "/usr/bin/imunify-antivirus", Args: []string{"malware", "malicious", "list", "--json", "--limit", "500"}, Timeout: 60 * time.Second},
@@ -145,9 +153,11 @@ func Allowlist() []Spec {
 		{ID: "doveconf-auth", Path: "/usr/bin/doveconf", Args: []string{"auth_mechanisms"}},
 		{ID: "postconf-access", Path: "/usr/sbin/postconf", Args: []string{"inet_interfaces", "mynetworks", "smtpd_relay_restrictions", "smtpd_recipient_restrictions"}},
 		{ID: "postconf-helo", Path: "/usr/sbin/postconf", Args: []string{"smtp_helo_name", "smtp_bind_address", "myhostname"}},
-		p("domain-aliases", "db", "-Ne", "select name from domain_aliases"),
+		// Domains whose mail is delivered on this server: hosted here with the mail
+		// service on. For any other one, the mail leaves for its own mail server.
+		p("mail-domains", "db", "-Ne", localMailDomains),
 		// Mailboxes forwarding outside the server (domain and count only).
-		p("mail-forwards", "db", "-Ne", "select d.name, count(distinct m.id) from mail m join domains d on d.id = m.dom_id join mail_redir r on r.mn_id = m.id where m.mail_group = 'true' and lower(substring_index(r.address, '@', -1)) not in (select lower(name) from domains union select lower(name) from domain_aliases) group by d.name"),
+		p("mail-forwards", "db", "-Ne", "select d.name, count(distinct m.id) from mail m join domains d on d.id = m.dom_id join mail_redir r on r.mn_id = m.id where m.mail_group = 'true' and lower(substring_index(r.address, '@', -1)) not in ("+localMailDomains+") group by d.name"),
 		// Databases
 		p("db-version", "db", "-Ne", dbQueries["db-version"]),
 		p("db-status", "db", "-Ne", dbQueries["db-status"]),

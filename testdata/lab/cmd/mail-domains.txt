@@ -1,0 +1,3 @@
+lab-mail.test
+lab-php.test
+lab-wp.test

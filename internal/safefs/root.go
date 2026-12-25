@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 )
 
@@ -42,6 +43,31 @@ func (r Root) ReadFile(name string) ([]byte, error)       { return fs.ReadFile(r
 
 func pathErr(name string, err error) error { return &fs.PathError{Op: "open", Path: name, Err: err} }
 
+// oPath (O_PATH) opens a directory only to go through it.
+const oPath = 0x200000
+
+// openUnder opens name one component at a time, each from the descriptor of the
+// one before: a parent swapped for a link after it was checked is refused.
+func (r Root) openUnder(name string, flags int) (int, error) {
+	const dir = oPath | syscall.O_DIRECTORY | syscall.O_CLOEXEC
+	at, err := syscall.Open(r.dir, dir, 0)
+	if err != nil {
+		return -1, err
+	}
+	parts := strings.Split(name, "/")
+	for _, p := range parts[:len(parts)-1] {
+		next, err := syscall.Openat(at, p, dir|syscall.O_NOFOLLOW, 0)
+		_ = syscall.Close(at) // opened with O_PATH: nothing to lose
+		if err != nil {
+			return -1, err
+		}
+		at = next
+	}
+	fd, err := syscall.Openat(at, parts[len(parts)-1], flags, 0)
+	_ = syscall.Close(at)
+	return fd, err
+}
+
 // openNoFollow opens name (a regular file, or a directory when dir is true)
 // with O_NOFOLLOW and O_NONBLOCK, then checks the type on the descriptor
 // itself: what was opened is what is read, whatever happened to the path.
@@ -54,7 +80,7 @@ func (r Root) openNoFollow(name string, dir bool) (*os.File, error) {
 		flags, want = flags|syscall.O_DIRECTORY, syscall.S_IFDIR
 	}
 	full := filepath.Join(r.dir, filepath.FromSlash(name))
-	fd, err := syscall.Open(full, flags, 0)
+	fd, err := r.openUnder(name, flags)
 	if err != nil {
 		// A link, a socket, or (for a directory) not a directory. For a file,
 		// ENOTDIR means a parent is not a directory: the file does not exist.

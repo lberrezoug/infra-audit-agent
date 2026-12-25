@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"agent/internal/buildinfo"
 	"agent/internal/collect"
@@ -146,12 +147,12 @@ func audit(args []string, stdout, stderr io.Writer, env auditEnv) int {
 	if bad := privacy.Check(doc); len(bad) > 0 {
 		fmt.Fprintln(stdout, "found")
 		discard(f, *out, stderr)
-		fmt.Fprintf(stderr, "refusing to write: personal data or secrets found at %s\n", strings.Join(bad, ", "))
+		fmt.Fprintf(stderr, "refusing to write: personal data or secrets found at %s\n", printable(strings.Join(bad, ", ")))
 		return 3
 	}
 	fmt.Fprintln(stdout, "ok")
 	if len(hidden) > 0 {
-		fmt.Fprintf(stderr, "%d values hidden, they looked like personal data or secrets: %s\n", len(hidden), strings.Join(hidden[:min(len(hidden), 20)], ", "))
+		fmt.Fprintf(stderr, "%d values hidden, they looked like personal data or secrets: %s\n", len(hidden), printable(strings.Join(hidden[:min(len(hidden), 20)], ", ")))
 	}
 	b, cut, err := report.Fit(doc, report.MaxBytes, report.MaxContainers)
 	if err != nil {
@@ -177,6 +178,16 @@ func audit(args []string, stdout, stderr io.Writer, env auditEnv) int {
 	}
 	fmt.Fprintf(stdout, "audit written to %s (%d sections)\n", *out, len(doc.Sections))
 	return 0
+}
+
+// printable keeps the terminal safe from the names read on the server.
+func printable(s string) string {
+	return strings.Map(func(r rune) rune {
+		if !unicode.IsPrint(r) {
+			return '?'
+		}
+		return r
+	}, s)
 }
 
 // discard closes and deletes an output file that must not be kept.

@@ -61,7 +61,7 @@ func TestParseDpkgVerify(t *testing.T) {
 		"??5??????   /lib/x86_64-linux-gnu/libc.so.6\n??5??????   /opt/psa/admin/bin/x\n" +
 		"??5?????? c /etc/ssh/sshd_config\nmissing     /usr/share/doc/x\nmissing   c /etc/x\n" +
 		"?????????   /usr/sbin/sshd\n??5??????   /usr/binx/y\n"
-	p := parseDpkgVerify(fstest.MapFS{}, []byte(out))
+	p := parseDpkgVerify(fstest.MapFS{}, []byte(out), func(string) bool { return true })
 	if p["altered_system"] != 3 || p["altered_other"] != 2 || p["conffiles_changed"] != 1 || p["missing"] != 2 {
 		t.Errorf("parsed = %v", p)
 	}
@@ -187,7 +187,7 @@ func TestProgramsReplacedByPlesk(t *testing.T) {
 		{"nothing readable", out, fstest.MapFS{}, 2},
 		{"a real program, with a space", out + "S.5....T.    /usr/lib/my app/ps\n", files("plesk", wrapper), 1},
 	} {
-		p := parseDpkgVerify(c.fsys, []byte(c.out))
+		p := parseDpkgVerify(c.fsys, []byte(c.out), func(string) bool { return true })
 		if p["altered_system"] != c.system || len(p["altered_names"].([]string)) != c.system {
 			t.Errorf("%s: %v", c.name, p)
 		}
@@ -220,7 +220,7 @@ func TestPythonCacheWrittenAgain(t *testing.T) {
 		{"no source", "other.cpython-36.pyc", "", word(1, stamp, 5), 1},
 	} {
 		fsys := fstest.MapFS{dir + "version.py": {Data: []byte("x = 1"), ModTime: date}, dir + "__pycache__/" + c.cache: {Data: c.data}}
-		p := parseDpkgVerify(fsys, []byte("..5....T.    /"+dir+"__pycache__/"+c.cache+"\n"+c.extra))
+		p := parseDpkgVerify(fsys, []byte("..5....T.    /"+dir+"__pycache__/"+c.cache+"\n"+c.extra), nil)
 		if p["altered_system"] != c.system {
 			t.Errorf("%s: %v", c.name, p)
 		}

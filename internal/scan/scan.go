@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"agent/internal/runner"
@@ -41,8 +42,8 @@ type Limits struct {
 	MaxFiles     int   // entries visited
 	MaxBytes     int64 // bytes read
 	MaxFileBytes int64 // of a larger file, only the first and last halves of this are read
-	// MaxImageBytes is the same for images: code hidden in an image sits at
-	// its start (metadata) or at its end (appended), never in the middle.
+	// MaxImageBytes is the same for images: most are read whole; of a larger one,
+	// the start (metadata) and the end (appended code) are.
 	MaxImageBytes int64
 	RecentDays    int
 	// OnSite is told after each site directory (nil: silent).
@@ -54,7 +55,7 @@ const Readers = 3
 
 // DefaultLimits only stop a runaway scan (a loop of mounts, a disk that never
 // ends): a real server, however large, is read to the end.
-var DefaultLimits = Limits{MaxFiles: 50000000, MaxBytes: 2 << 40, MaxFileBytes: 2 << 20, MaxImageBytes: 256 << 10, RecentDays: 30}
+var DefaultLimits = Limits{MaxFiles: 50000000, MaxBytes: 2 << 40, MaxFileBytes: 2 << 20, MaxImageBytes: 8 << 20, RecentDays: 30}
 
 // Site holds the counters of one vhost directory.
 type Site struct {
@@ -196,13 +197,13 @@ var staticDirs = map[string]bool{"uploads": true, "upload": true, "images": true
 var skipDirs = map[string]bool{"vendor": true, "node_modules": true}
 
 // InStaticDir reports whether a path below a site has a static folder among
-// its parents, outside third-party packages.
+// its parents, unless a folder of third-party packages comes before it.
 func InStaticDir(p string) bool {
 	dirs := strings.Split(path.Dir(p), "/")
 	found := false
 	for _, d := range dirs {
 		l := strings.ToLower(d)
-		if skipDirs[l] {
+		if skipDirs[l] && !found { // "uploads/vendor" is not a package folder
 			return false
 		}
 		found = found || staticDirs[l]
@@ -428,8 +429,17 @@ func one(ctx context.Context, fsys fs.FS, now time.Time, l Limits, folder Folder
 		if stop.Load() {
 			return fs.SkipAll
 		}
+		if d.Type()&fs.ModeSymlink != 0 {
+			// Never followed. What some of them show is not read: said.
+			if hidesFiles(fsys, folder.Dir, p) {
+				mu.Lock()
+				s.Unreadable++
+				mu.Unlock()
+			}
+			return nil
+		}
 		if !d.Type().IsRegular() {
-			return nil // a linked directory is never entered
+			return nil
 		}
 		isPHP, isImg := phpExt.MatchString(p), imgExt.MatchString(p)
 		if !isPHP && !isImg {
@@ -460,6 +470,39 @@ func one(ctx context.Context, fsys fs.FS, now time.Time, l Limits, folder Folder
 		res.status = StatusTimeout
 	}
 	return res
+}
+
+// hidesFiles tells whether a link made by the site itself shows what the scan does
+// not read: a folder or a PHP file out of the site, or PHP under another extension. Links made by root are those of the
+// panel or of the administrator.
+func hidesFiles(fsys fs.FS, dir, p string) bool {
+	info, err := fs.Lstat(fsys, p)
+	if err != nil {
+		return false
+	}
+	if st, ok := info.Sys().(*syscall.Stat_t); ok && st.Uid == 0 {
+		return false
+	}
+	target, err := fs.ReadLink(fsys, p)
+	if err != nil {
+		return false
+	}
+	if !strings.HasPrefix(target, "/") {
+		target = path.Join("/", path.Dir(p), target)
+	}
+	target = strings.TrimPrefix(path.Clean(target), "/")
+	if target == dir || strings.HasPrefix(target, dir+"/") {
+		return phpExt.MatchString(p) && !phpExt.MatchString(target) // read at its own place, unless its name there is not PHP
+	}
+	at, err := fs.Stat(fsys, p)
+	if err != nil || (!at.IsDir() && !phpExt.MatchString(p)) {
+		return false
+	}
+	// Installed programs, such as the versions of Node.js that Plesk links in the
+	// site: only root writes there.
+	st, ok := at.Sys().(*syscall.Stat_t)
+	installed := ok && st.Uid == 0 && at.Mode().Perm()&0o022 == 0 && (strings.HasPrefix(target, "opt/") || strings.HasPrefix(target, "usr/"))
+	return !installed
 }
 
 // merge adds the counters of one directory to its site ("other" gathers

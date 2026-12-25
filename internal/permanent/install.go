@@ -152,12 +152,11 @@ func Install(p Paths, self string, cfg Config, priv ed25519.PrivateKey, sys Syst
 	if err := sys.Systemctl("daemon-reload"); err != nil {
 		return err
 	}
-	// Enabled only: the caller starts it once the first audit is done, so the
-	// first pass of the timer does not run a second audit at the same time.
+	// Enabled only: the caller starts it, with the lock held during the first audit.
 	return sys.Systemctl("enable", TimerName)
 }
 
-// Start starts the timer after the first audit.
+// Start starts the timer.
 func Start(sys System) error {
 	return sys.Systemctl("start", TimerName)
 }

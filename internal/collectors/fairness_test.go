@@ -53,7 +53,10 @@ func TestAProgramOfACustomerIsNotAMailFilter(t *testing.T) {
 	add := func(pid, name string, uid uint32) {
 		m["proc/"+pid] = &fstest.MapFile{Mode: fs.ModeDir | 0o555, Sys: &syscall.Stat_t{Uid: uid}}
 		m["proc/"+pid+"/comm"] = &fstest.MapFile{Data: []byte(name + "\n")}
+		exe := map[string]string{"clamd": "/usr/bin/su", "spamd": "/usr/bin/perl"}[name]
+		m["proc/"+pid+"/exe"] = &fstest.MapFile{Mode: fs.ModeSymlink, Data: []byte(exe)}
 	}
+	add("3", "clamd", 0) // "su" started under this name
 	add("1", "clamd", 10001)
 	add("2", "spamd", 30)
 	av, spam, ok := mailScanners(m)
@@ -91,15 +94,18 @@ func TestAnAddressCannotForgeAnError(t *testing.T) {
 		return ""
 	}
 	for line, want := range map[string]string{
-		at + `open() "/var/www/x/PHP message: PHP Fatal error: x" failed (36: File name too long), client: 1.2.3.4`:                          "",
-		at + `open() "/var/www/x/No space left on device" failed (36: File name too long)`:                                                   "",
-		at + `open() "/x" failed (28: No space left on device)" failed (2: No such file or directory)`:                                       "missing_file",
-		at + `open() "/var/www/x/a.png" failed (2: No such file or directory)`:                                                               "missing_file",
-		at + `directory index of "/var/www/PHP message: PHP Fatal error: x/" is forbidden`:                                                   "",
-		at + `"/var/www/PHP message: PHP Fatal error: x/index.html" is not found (20: Not a directory)`:                                      "",
-		"[Fri Dec 25 10:00:00.1 2026] [core:error] [pid 1] (36)File name too long: AH00036: access to /PHP message: PHP Fatal error: failed": "",
-		at + `FastCGI sent in stderr: "PHP message: PHP Fatal error:  Uncaught Error: x" while reading response header from upstream`:        "php_fatal",
-		at + `pwritev() "/var/lib/nginx/body/1" failed (28: No space left on device)`:                                                        "disk_full",
+		at + `open() "/var/www/x/PHP message: PHP Fatal error: x" failed (36: File name too long), client: 1.2.3.4`:                               "",
+		at + `open() "/var/www/x/No space left on device" failed (36: File name too long)`:                                                        "",
+		at + `open() "/x" failed (28: No space left on device)" failed (2: No such file or directory)`:                                            "",
+		at + `open() "/x" failed (2: No such file or directory), client: 1.2.3.4, request: "GET / failed (28: No space left on device) HTTP/1.1"`: "",
+		at + `open() "/x, client: No space left on device" failed (2: No such file or directory), client: 1.2.3.4`:                                "missing_file",
+		at + `open() "/var/www/x/a.html" failed (28: No space left on device), client: 1.2.3.4`:                                                   "disk_full",
+		at + `open() "/var/www/x/a.png" failed (2: No such file or directory)`:                                                                    "missing_file",
+		at + `directory index of "/var/www/PHP message: PHP Fatal error: x/" is forbidden`:                                                        "",
+		at + `"/var/www/PHP message: PHP Fatal error: x/index.html" is not found (20: Not a directory)`:                                           "",
+		"[Fri Dec 25 10:00:00.1 2026] [core:error] [pid 1] (36)File name too long: AH00036: access to /PHP message: PHP Fatal error: failed":      "",
+		at + `FastCGI sent in stderr: "PHP message: PHP Fatal error:  Uncaught Error: x" while reading response header from upstream`:             "php_fatal",
+		at + `pwritev() "/var/lib/nginx/body/1" failed (28: No space left on device)`:                                                             "disk_full",
 	} {
 		if got := kinds(line); got != want {
 			t.Errorf("%s: %q, want %q", line, got, want)

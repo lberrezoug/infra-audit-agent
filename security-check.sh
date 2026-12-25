@@ -7,7 +7,8 @@
 set -uo pipefail
 cd "$(dirname "$0")"
 
-IMAGE="golang:1.27-bookworm"
+# Pinned by digest: a tag can be moved. Bump both together.
+IMAGE="golang:1.27-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f"
 # Tool versions are pinned; bump them on purpose, never automatically.
 GOVULNCHECK="golang.org/x/vuln/cmd/govulncheck@v1.10.0"
 STATICCHECK="honnef.co/go/tools/cmd/staticcheck@v0.8.2"
@@ -50,7 +51,7 @@ vulndb_sync() {
   rm -rf .cache/vulndb && mv .cache/vulndb.new .cache/vulndb && touch "$stamp"
 }
 
-GITLEAKS_IMAGE="zricethezav/gitleaks:v8.30.1"
+GITLEAKS_IMAGE="zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f"
 # Secrets in the whole git history; reviewed false positives are in .gitleaksignore.
 secrets_check() {
   docker run --rm -u "$(id -u):$(id -g)" -v "$PWD":/repo:ro "$GITLEAKS_IMAGE" \

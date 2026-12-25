@@ -5,10 +5,8 @@
 // On the real server (Root) the last component of a path is opened with
 // O_NOFOLLOW|O_NONBLOCK and checked on the open descriptor, so a file swapped
 // for a link or a named pipe after the checks is refused and never blocks the
-// agent. The parent directories are checked one by one before the open: a
-// parent swapped for a link in between remains possible. It can only make
-// the agent read another regular file it is allowed to read, which affects
-// counts, never what leaves the server.
+// agent. The parent directories are opened one from the other in the same way: a
+// parent swapped for a link in between is refused too.
 package safefs
 
 import (

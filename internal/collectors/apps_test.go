@@ -120,7 +120,7 @@ func TestNodeDepsRefusesOddRoots(t *testing.T) {
 		{"etc/a", "/a", "/a"},
 		{"var/www/vhosts/../../etc/a", "/a", "/a"},
 	} {
-		if got := nodeDeps(d, c[0], c[1], c[2]); got["status"] != "unresolved" {
+		if got := nodeDeps(d, c[0], c[1], c[2]); got.Status != "unresolved" {
 			t.Errorf("%v: %v", c, got)
 		}
 	}
@@ -329,7 +329,7 @@ func TestManySlowApplicationsDoNotUseTheTimeOfTheOthers(t *testing.T) {
 		t.Errorf("the limit must be said: %v", err)
 	}
 	for _, l := range f["laravel"].([]any) {
-		if ex := l.(map[string]any)["exposed_files"].([]any); ex != nil {
+		if ex, _ := l.(map[string]any)["exposed_files"].([]any); ex != nil {
 			t.Errorf("not probed must stay unknown: %v", ex)
 		}
 	}

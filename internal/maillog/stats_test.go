@@ -340,3 +340,28 @@ func TestTheMemoryOfTheReaderIsBounded(t *testing.T) {
 		t.Errorf("%d accounts kept, %d lines said to be left out", n, a.Lines().Unparsed)
 	}
 }
+
+func TestTheMemoryIsBoundedOverAllTheFiles(t *testing.T) {
+	a := NewAnalyzer([]string{"x.test"})
+	at := time.Date(2026, 12, 9, 1, 0, 0, 0, time.UTC)
+	for file := range 2 {
+		add := a.Begin()
+		for i := range maxAccounts/2 + 10 {
+			add(Line{Time: at, Text: smtpAuth(at, fmt.Sprintf("Q%d", i), "192.0.2.1", fmt.Sprintf("u%d-%d@x.test", file, i))})
+		}
+		a.Commit()
+	}
+	if n := len(a.total.domains["x.test"].smtp); n != maxAccounts || a.Lines().Unparsed != 20 {
+		t.Errorf("%d accounts kept, %d lines said to be left out", n, a.Lines().Unparsed)
+	}
+}
+
+func TestAStrangerCannotCastDoubtOnTheLog(t *testing.T) {
+	const at = "Dec  9 08:00:00 host "
+	a := NewAnalyzer(nil)
+	feed(a, at+"postfix/smtpd[1]: warning: Illegal address syntax from unknown[192.0.2.1] in MAIL command: <x]: SASL y authentication failed>\n"+
+		at+"dovecot[1]: imap-login: Disconnected: user=<-login: Login: (auth failed, 3>, rip=192.0.2.1")
+	if l := a.Lines(); l.Unparsed != 0 || l.SMTPFailed != 0 || l.IMAPLogin != 0 {
+		t.Errorf("%+v", l)
+	}
+}

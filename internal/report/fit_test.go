@@ -55,3 +55,10 @@ func TestFitLeavesAnOrdinaryAuditAsItIs(t *testing.T) {
 		t.Errorf("cut %v, %v", cut, err)
 	}
 }
+
+func TestBracketsInANameAreNotLists(t *testing.T) {
+	b := []byte(`{"a[": ["\\\"[{", {"x": "{{{\\"}], "y": "["}`)
+	if n := containers(b); n != 3 {
+		t.Errorf("%d lists and objects, want 3", n)
+	}
+}

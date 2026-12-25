@@ -154,6 +154,21 @@ func Detect(fsys fs.FS) Env {
 	}
 }
 
+// A collector blocked in a system call ignores its context: it is left behind
+// and its section is unknown, so that the audit of the server is still written.
+var (
+	// collectorTimeout keeps one part of an ordinary audit from taking the time
+	// of all the others; the deep checks are only bounded by DeepTimeout.
+	collectorTimeout = 10 * time.Minute
+	// stopGrace is what a collector has to give back what it found.
+	stopGrace = 10 * time.Second
+	// lastGrace is the same for all the collectors together, once the time of
+	// the audit is over: it ends before the watchdog of the process.
+	lastGrace = time.Minute
+)
+
+const lateNote = "not enough time: this part of the audit was stopped"
+
 // Run executes every collector; none can stop the others.
 func Run(ctx context.Context, d Deps, cs []Collector, env Env) report.Document {
 	ctx, cancel := context.WithTimeout(ctx, Timeout(d.Deep))
@@ -177,17 +192,60 @@ func Run(ctx context.Context, d Deps, cs []Collector, env Env) report.Document {
 		ordered = append(ordered, c)
 	}
 	cs = append(ordered, late...)
+	var over time.Time // when the last collectors are no longer waited for
 	for i, c := range cs {
 		start := time.Now()
 		if d.Progress != nil {
 			d.Progress(i+1, len(cs), c.Name(), false, "", 0)
 		}
-		doc.Sections[c.Name()] = runOne(ctx, d, c, env)
+		if ctx.Err() != nil && over.IsZero() {
+			over = start.Add(lastGrace)
+		}
+		doc.Sections[c.Name()] = runBounded(ctx, d, c, env, over)
 		if d.Progress != nil {
 			d.Progress(i+1, len(cs), c.Name(), true, doc.Sections[c.Name()].Status, time.Since(start))
 		}
 	}
 	return doc
+}
+
+// runBounded gives a collector its time, then leaves it behind. over is the end
+// of the whole audit once its context is done (zero before).
+func runBounded(ctx context.Context, d Deps, c Collector, env Env, over time.Time) report.Section {
+	start := time.Now()
+	stopped := report.Section{Status: report.StatusUnknown, Facts: map[string]any{}, Notes: []string{lateNote}}
+	if !c.Applies(env) {
+		return runOne(ctx, d, c, env)
+	}
+	if !over.IsZero() && !start.Before(over) {
+		return stopped
+	}
+	limit := DeepTimeout
+	if !d.Deep {
+		limit = collectorTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	done := make(chan report.Section, 1) // buffered: a collector left behind can still end
+	go func() { done <- runOne(ctx, d, c, env) }()
+	select {
+	case sec := <-done:
+		return sec
+	case <-ctx.Done():
+	}
+	wait := stopGrace
+	if !over.IsZero() {
+		wait = min(wait, time.Until(over))
+	}
+	t := time.NewTimer(wait)
+	defer t.Stop()
+	select {
+	case sec := <-done:
+		return sec
+	case <-t.C:
+		stopped.DurationMs = time.Since(start).Milliseconds()
+		return stopped
+	}
 }
 
 func runOne(ctx context.Context, d Deps, c Collector, env Env) (sec report.Section) {

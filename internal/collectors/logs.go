@@ -25,13 +25,15 @@ func (Logs) Name() string             { return "logs" }
 func (Logs) Applies(collect.Env) bool { return true }
 
 const (
-	logDays     = 7
-	maxLogTail  = 32 << 20 // read of one file, from its end
-	maxLogTotal = 1 << 30
-	maxLogRows  = 500
-	maxLogLine  = 64 << 10
-	vhostLogs   = "var/www/vhosts/system"
+	logDays    = 7
+	maxLogTail = 32 << 20 // read of one file, from its end
+	maxLogRows = 500
+	maxLogLine = 64 << 10
+	vhostLogs  = "var/www/vhosts/system"
 )
+
+// maxLogTotal bounds what is read of all the logs.
+var maxLogTotal int64 = 1 << 30
 
 type logKind struct {
 	kind string
@@ -58,10 +60,12 @@ var (
 		{"too_large", regexp.MustCompile(`AH01382|client intended to send too large body`)},
 		{"php_deprecated", regexp.MustCompile(`(?:PHP message: |\] )PHP Deprecated:`)},
 	}
-	// The address asked for, in an error of nginx on a file: up to the last quote, a visitor can type one.
-	quotedPath = regexp.MustCompile(`(: \*\d+ (?:open|stat|lstat|opendir|realpath|access)[^" ]* )".*" failed \(`)
-	fpmKinds   = []logKind{{"php_pool_full", regexp.MustCompile(`server reached (?:pm\.)?max_children setting`)}}
-	dbKinds    = []logKind{
+	// An error of nginx on a file quotes the address asked for, where a visitor can
+	// type the end of such a line, then again in the request.
+	fileError = regexp.MustCompile(`: \*\d+ (?:open|stat|lstat|opendir|realpath|access)[^" ]* "`)
+	failedNo  = regexp.MustCompile(` failed \((\d+): `)
+	fpmKinds  = []logKind{{"php_pool_full", regexp.MustCompile(`server reached (?:pm\.)?max_children setting`)}}
+	dbKinds   = []logKind{
 		{"db_corrupt", regexp.MustCompile(`(?i)is marked as crashed|database page corruption|index for table .* is corrupt`)},
 		{"disk_full", regexp.MustCompile(`(?i)no space left on device|errno: 28\b|Disk full`)},
 		{"db_connections", regexp.MustCompile(`(?i)too many connections`)},
@@ -77,6 +81,9 @@ var (
 	fpmFolder  = regexp.MustCompile(`^plesk-php\d{2}-fpm$|^php\d(?:\.\d)?-fpm$|^php-fpm$`)
 )
 
+// errnoText are the errors of Linux that count, whatever the file.
+var errnoText = map[string]string{"28": "No space left on device", "122": "Disk quota exceeded"}
+
 type logKey struct{ kind, site string }
 
 type logCount struct {
@@ -89,6 +96,7 @@ type logScan struct {
 	rows       map[logKey]*logCount
 	read       int64 // bytes read, and how many may be
 	budget     int64
+	share      int64 // most that may be read of one file
 	files      int
 	partial    bool
 }
@@ -98,23 +106,8 @@ func (l Logs) Collect(ctx context.Context, d collect.Deps) (map[string]any, erro
 	if l.Now != nil {
 		now = l.Now
 	}
-	s := &logScan{now: now(), rows: map[logKey]*logCount{}, budget: maxLogTotal}
+	s := &logScan{now: now(), rows: map[logKey]*logCount{}, budget: maxLogTotal, share: maxLogTail}
 	s.since = s.now.AddDate(0, 0, -logDays)
-	if sites, err := fs.ReadDir(d.FS, vhostLogs); err == nil {
-		for _, e := range sites {
-			if ctx.Err() != nil {
-				s.partial = true
-				break
-			}
-			site := e.Name()
-			if !e.IsDir() || !runner.DomainPattern.MatchString(site) {
-				continue
-			}
-			for _, name := range []string{"error_log", "proxy_error_log"} {
-				s.file(ctx, d.FS, vhostLogs+"/"+site+"/logs/"+name, siteText("site", site), webKinds)
-			}
-		}
-	}
 	if dirs, err := fs.ReadDir(d.FS, "var/log"); err == nil {
 		for _, e := range dirs {
 			if e.IsDir() && fpmFolder.MatchString(e.Name()) {
@@ -127,6 +120,22 @@ func (l Logs) Collect(ctx context.Context, d collect.Deps) (map[string]any, erro
 	}
 	for _, p := range []string{"var/log/mysql/error.log", "var/log/mariadb/mariadb.log", "var/log/mysqld.log", "var/log/mysql/mysqld.log"} {
 		s.file(ctx, d.FS, p, "", dbKinds)
+	}
+	// The sites come after the server, each with its share of what may still be
+	// read: whoever fills the logs of one site hides nothing of the others.
+	var sites []string
+	if es, err := fs.ReadDir(d.FS, vhostLogs); err == nil {
+		for _, e := range es {
+			if e.IsDir() && runner.DomainPattern.MatchString(e.Name()) {
+				sites = append(sites, e.Name())
+			}
+		}
+	}
+	for i, site := range sites {
+		s.share = (s.budget - s.read) / int64(2*(len(sites)-i))
+		for _, name := range []string{"error_log", "proxy_error_log"} {
+			s.file(ctx, d.FS, vhostLogs+"/"+site+"/logs/"+name, siteText("site", site), webKinds)
+		}
 	}
 	if s.files == 0 {
 		return map[string]any{}, collect.Partial("no error log could be read")
@@ -149,7 +158,7 @@ func (b budgetReader) Read(p []byte) (int, error) {
 // file reads the end of a log. The folder of a site belongs to the customer:
 // links are refused. A missing file is not an error: the program may not be there.
 func (s *logScan) file(ctx context.Context, fsys fs.FS, name, site string, kinds []logKind) {
-	limit := min(maxLogTail, s.budget-s.read)
+	limit := min(maxLogTail, s.share, s.budget-s.read)
 	if limit <= 0 || ctx.Err() != nil {
 		s.partial = true
 		return
@@ -216,13 +225,25 @@ func (s *logScan) file(ctx context.Context, fsys fs.FS, name, site string, kinds
 }
 
 func (s *logScan) add(line, site string, at time.Time, kinds []logKind) {
+	if at := fileError.FindStringIndex(line); at != nil {
+		// Only the number of the error is kept, when every one in the line is the same.
+		all := failedNo.FindAllStringSubmatch(line[at[1]:], -1)
+		for _, m := range all {
+			if m[1] != all[0][1] {
+				return
+			}
+		}
+		if all == nil {
+			return
+		}
+		line = line[:at[1]-1] + "failed (" + all[0][1] + ": " + errnoText[all[0][1]]
+	}
 	// What follows is typed by the visitor (address, page, referer): never compared.
 	for _, end := range []string{", referer: ", ", client: "} {
 		if i := strings.Index(line, end); i >= 0 {
 			line = line[:i]
 		}
 	}
-	line = quotedPath.ReplaceAllString(line, "${1}failed (")
 	for _, k := range kinds {
 		if !k.re.MatchString(line) {
 			continue

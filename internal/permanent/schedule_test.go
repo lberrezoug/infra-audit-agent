@@ -126,3 +126,13 @@ func TestEveryTwoDaysAcrossSummerTime(t *testing.T) {
 		t.Fatal("not due after two nights")
 	}
 }
+
+func TestADateInTheFutureIsForgotten(t *testing.T) {
+	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
+	past := now.Add(-time.Hour)
+	s := State{LastFull: now.AddDate(1, 0, 0), LastDeep: past}
+	s.ForgetFuture(now)
+	if !s.LastFull.IsZero() || !s.LastDeep.Equal(past) || !DefaultSchedule.FullDue(now, s.LastFull, 0) {
+		t.Fatalf("%+v", s)
+	}
+}

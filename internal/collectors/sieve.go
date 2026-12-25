@@ -1,6 +1,9 @@
 package collectors
 
-import "strings"
+import (
+	"net/url"
+	"strings"
+)
 
 // sieveToken is one lexical unit of a Sieve script (RFC 5228, section 2).
 type sieveToken struct {
@@ -97,7 +100,8 @@ func isSieveWordByte(c byte) bool {
 }
 
 // sieveRedirects returns the lower-case domain of every "redirect" target of
-// a Sieve script ("" for an address without a domain). ok is false when the
+// a Sieve script ("" for an address without a domain), and of every address a
+// "notify" action writes to: its message can hold the text of the mail. ok is false when the
 // script cannot be read with confidence (a target built from a variable, for
 // instance): the domains returned are then real but may be incomplete.
 func sieveRedirects(script string) (domains []string, ok bool) {
@@ -106,7 +110,8 @@ func sieveRedirects(script string) (domains []string, ok bool) {
 		return nil, false
 	}
 	for i := 0; i < len(toks); i++ {
-		if toks[i].str || !strings.EqualFold(toks[i].text, "redirect") {
+		notify := strings.EqualFold(toks[i].text, "notify")
+		if toks[i].str || !notify && !strings.EqualFold(toks[i].text, "redirect") {
 			continue
 		}
 		// Tags (":copy", ":notify ...") come first; the target is the last string.
@@ -127,6 +132,11 @@ func sieveRedirects(script string) (domains []string, ok bool) {
 			ok = false
 			continue
 		}
+		if notify {
+			list, known := notifyDomains(target)
+			domains, ok = append(domains, list...), ok && known
+			continue
+		}
 		dom := ""
 		if at := strings.LastIndexByte(target, '@'); at >= 0 {
 			dom = strings.ToLower(strings.Trim(target[at+1:], " \t\r\n<>"))
@@ -134,4 +144,36 @@ func sieveRedirects(script string) (domains []string, ok bool) {
 		domains = append(domains, dom)
 	}
 	return domains, ok
+}
+
+// notifyDomains reads the method of a "notify" action (RFC 5435): only "mailto:"
+// (RFC 5436) sends a mail. ok is false for a form this agent does not know, such
+// as the draft that came before the RFC.
+func notifyDomains(method string) (domains []string, ok bool) {
+	scheme, rest, found := strings.Cut(method, ":")
+	if !found {
+		return nil, false
+	}
+	if !strings.EqualFold(strings.TrimSpace(scheme), "mailto") {
+		return nil, true
+	}
+	to, query, _ := strings.Cut(rest, "?")
+	list := strings.Split(to, ",")
+	for _, field := range strings.Split(query, "&") { // "?to=" and "?cc=" add addresses
+		if k, v, _ := strings.Cut(field, "="); strings.EqualFold(k, "to") || strings.EqualFold(k, "cc") || strings.EqualFold(k, "bcc") {
+			list = append(list, strings.Split(v, ",")...)
+		}
+	}
+	for _, a := range list {
+		a, err := url.PathUnescape(a)
+		if err != nil {
+			return domains, false
+		}
+		for _, one := range strings.Split(a, ",") {
+			if at := strings.LastIndexByte(one, '@'); at >= 0 {
+				domains = append(domains, strings.ToLower(strings.Trim(one[at+1:], " \t\r\n<>")))
+			}
+		}
+	}
+	return domains, true
 }

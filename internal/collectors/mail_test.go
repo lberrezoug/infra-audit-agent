@@ -181,10 +181,10 @@ func TestMailForwardingFromLabIsEmpty(t *testing.T) {
 func TestMailForwardingCountsOutsideRedirects(t *testing.T) {
 	d := labDeps(t)
 	d.Run = runner.NewFake(map[string]runner.Result{
-		"mail-options":   {Stdout: lab(t, "mail-options")},
-		"domains":        {Stdout: []byte("a.example\nb.example\n")},
-		"mail-forwards":  {Stdout: []byte("a.example\t2\nnot a domain\t1\nb.example\tx\n")},
-		"domain-aliases": {Stdout: []byte("")},
+		"mail-options":  {Stdout: lab(t, "mail-options")},
+		"domains":       {Stdout: []byte("a.example\nb.example\n")},
+		"mail-forwards": {Stdout: []byte("a.example\t2\nnot a domain\t1\nb.example\tx\n")},
+		"mail-domains":  {Stdout: []byte("a.example\nb.example\n")},
 	})
 	m := d.FS.(fstest.MapFS)
 	box := "var/qmail/mailnames/b.example/"
@@ -218,13 +218,13 @@ func TestMailForwardingQueryFails(t *testing.T) {
 func forwardDeps(t *testing.T, domains string, failDomains bool) collect.Deps {
 	d := labDeps(t)
 	res := map[string]runner.Result{
-		"mail-options":   {Stdout: lab(t, "mail-options")},
-		"domains":        {Stdout: []byte(domains)},
-		"domain-aliases": {Stdout: []byte("alias.example\n")},
-		"mail-forwards":  {Stdout: []byte("")},
+		"mail-options":  {Stdout: lab(t, "mail-options")},
+		"domains":       {Stdout: []byte(domains)},
+		"mail-domains":  {Stdout: []byte(domains + "alias.example\n")},
+		"mail-forwards": {Stdout: []byte("")},
 	}
 	if failDomains {
-		res["domains"] = runner.Result{ExitCode: 1}
+		res["domains"], res["mail-domains"] = runner.Result{ExitCode: 1}, runner.Result{ExitCode: 1}
 	}
 	d.Run = runner.NewFake(res)
 	return d

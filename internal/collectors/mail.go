@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io/fs"
 	"net/netip"
+	"path"
 	"regexp"
 	"sort"
 	"strconv"
@@ -93,12 +94,11 @@ func (m Mail) Collect(ctx context.Context, d collect.Deps) (map[string]any, erro
 	}
 	var hosted []string
 	out, err = run(ctx, d, "domains")
-	hostedOK := err == nil
-	if hostedOK {
+	if err == nil {
 		hosted = strings.Fields(string(out))
 	}
 	m.logStats(ctx, d, now(), hosted, f)
-	f["forwarding"] = forwarding(ctx, d, hosted, hostedOK)
+	f["forwarding"] = forwarding(ctx, d)
 	return f, collect.Partial(notes...)
 }
 
@@ -114,12 +114,19 @@ func mailServer(ctx context.Context, d collect.Deps, now time.Time, f map[string
 		f["imap_cleartext_auth"] = strings.Contains(s, "auth_allow_cleartext = yes") || strings.Contains(s, "disable_plaintext_auth = no")
 		f["weak_auth_schemes"] = strings.Contains(s, "auth_allow_weak_schemes = yes")
 	}
-	if out, err := run(ctx, d, "mail-queue"); err == nil {
-		if q, err := parseQueue(out, now); err == nil {
-			f["queue"] = q
-		} else {
-			notes = append(notes, "mail queue could not be read entirely")
+	// A very large queue is cut at the most a command may return: what was read is
+	// kept, and said to be a minimum. It is when it matters most.
+	if res, err := d.Run.Run(ctx, "mail-queue"); err != nil || (res.ExitCode != 0 && !res.Truncated) {
+		if _, missing := fs.Stat(d.FS, "usr/sbin/postqueue"); missing == nil {
+			notes = append(notes, "mail queue could not be read")
 		}
+	} else if q, err := parseQueue(res.Stdout, now); err == nil {
+		if res.Truncated {
+			q["at_least"] = true
+		}
+		f["queue"] = q
+	} else {
+		notes = append(notes, "mail queue could not be read entirely")
 	}
 	if out, err := run(ctx, d, "doveconf-auth"); err == nil {
 		f["auth_mechanisms_weak"] = weakMechanisms(out)
@@ -206,7 +213,7 @@ const (
 // "redirect" actions (RFC 5228) in the mailbox filters. The query returns
 // only domain names and counts; no address leaves the database. Any part
 // that cannot be read makes the status "partial".
-func forwarding(ctx context.Context, d collect.Deps, hosted []string, hostedOK bool) map[string]any {
+func forwarding(ctx context.Context, d collect.Deps) map[string]any {
 	out, err := run(ctx, d, "mail-forwards")
 	if err != nil {
 		return map[string]any{"status": "error"}
@@ -227,18 +234,12 @@ func forwarding(ctx context.Context, d collect.Deps, hosted []string, hostedOK b
 		doms[mt[1]] = true
 	}
 	local := map[string]bool{}
-	for _, h := range hosted {
-		local[strings.ToLower(h)] = true
-	}
-	if out, err := run(ctx, d, "domain-aliases"); err == nil {
+	if out, err := run(ctx, d, "mail-domains"); err == nil {
 		for _, a := range strings.Fields(string(out)) {
 			local[strings.ToLower(a)] = true
 		}
 	} else {
-		hostedOK = false
-	}
-	if !hostedOK {
-		// Without the hosted domains, local and outside redirects cannot be told apart.
+		// Without the domains whose mail stays here, local and outside redirects cannot be told apart.
 		return forwardResult("partial", total, 0, doms)
 	}
 	const root = "var/qmail/mailnames"
@@ -473,8 +474,15 @@ func mailScanners(fsys fs.FS) (antivirus, antispam []any, ok bool) {
 		}
 		name := strings.TrimSpace(string(b))
 		name = name[strings.LastIndex(name, "/")+1:] // a Perl daemon may show its path
+		// The name is the one of the link used to start a program: the file that runs
+		// decides, or anyone could start "su" under the name of a filter.
+		exe, err := fs.ReadLink(fsys, "proc/"+e.Name()+"/exe")
+		if err != nil {
+			continue
+		}
+		exe = path.Base(exe)
 		for prefix, scanner := range mailScannerNames {
-			if strings.HasPrefix(name, prefix) {
+			if strings.HasPrefix(name, prefix) && (strings.HasPrefix(exe, prefix) || perlScanners[prefix] && strings.HasPrefix(exe, "perl")) {
 				seen[scanner] = true
 			}
 		}
@@ -499,6 +507,9 @@ func systemAccount(info fs.FileInfo) bool {
 	st, ok := info.Sys().(*syscall.Stat_t)
 	return !ok || st.Uid < 1000
 }
+
+// perlScanners are written in Perl: /usr/bin/perl is the program that runs.
+var perlScanners = map[string]bool{"spamd": true, "amavi": true}
 
 // mailScannerNames maps the start of a program name (at most 15 characters
 // in /proc) to the filter it is.

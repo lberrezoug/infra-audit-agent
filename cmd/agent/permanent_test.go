@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -441,5 +442,53 @@ func TestOrdersAreHeardDuringALongAudit(t *testing.T) {
 				t.Errorf("%d audits sent", f.audits)
 			}
 		})
+	}
+}
+
+func TestAFailedDeepAuditLeavesTheNextTurnToAnOrdinaryOne(t *testing.T) {
+	perm, _, _, now, _ := installed(t)
+	var kinds []bool
+	fail := true
+	perm.Audit = func(_ context.Context, args []string, _, _ io.Writer) int {
+		deep := len(args) > 2
+		kinds = append(kinds, deep)
+		if deep && fail {
+			return 4
+		}
+		return map[bool]int{true: 0, false: 1}[os.WriteFile(args[1], []byte(`{"x":1}`), 0o600) == nil]
+	}
+	*now = now.AddDate(0, 0, 8)
+	for range 4 {
+		tick(io.Discard, io.Discard, perm)
+		*now = now.AddDate(0, 0, 1)
+	}
+	fail = false
+	for range 2 {
+		tick(io.Discard, io.Discard, perm)
+		*now = now.AddDate(0, 0, 1)
+	}
+	if fmt.Sprint(kinds) != "[true false true false true false]" {
+		t.Fatalf("deep: %v", kinds)
+	}
+}
+
+func TestTheTimerRunsBeforeTheFirstAudit(t *testing.T) {
+	f := newPlatform(t)
+	defer f.srv.Close()
+	now := time.Date(2026, 12, 10, 15, 0, 0, 0, time.Local)
+	perm, sys, _ := testPerm(t, f, &now)
+	started := false
+	perm.Audit = func(context.Context, []string, io.Writer, io.Writer) int {
+		started = strings.Contains(strings.Join(sys.calls, ";"), "start infra-audit-agent.timer")
+		return 4
+	}
+	self := filepath.Join(t.TempDir(), "infra-audit-agent")
+	if err := os.WriteFile(self, []byte("bin"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	env := remoteEnv{Self: self, TempDir: t.TempDir(), Client: f.client, Getenv: func(string) string { return "" }, Perm: perm, IsRoot: func() bool { return true }}
+	remote([]string{"--platform", f.srv.URL, "--code", goodCode}, io.Discard, io.Discard, env)
+	if !started {
+		t.Fatal("an audit killed here would leave the agent silent")
 	}
 }

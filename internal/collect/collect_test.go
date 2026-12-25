@@ -136,3 +136,46 @@ func TestLateCollectorsRunLast(t *testing.T) {
 		t.Fatalf("order %s", got)
 	}
 }
+
+// stuck ignores its context, like a read blocked in the kernel.
+type stuck struct {
+	stub
+	until chan struct{}
+}
+
+func (s stuck) Collect(context.Context, Deps) (map[string]any, error) {
+	<-s.until
+	return map[string]any{"late": true}, nil
+}
+
+func TestACollectorThatNeverEndsCostsOnlyItsSection(t *testing.T) {
+	defer func(a, b time.Duration) { collectorTimeout, stopGrace = a, b }(collectorTimeout, stopGrace)
+	collectorTimeout, stopGrace = 20*time.Millisecond, 20*time.Millisecond
+	s := stuck{stub{name: "a", applies: true}, make(chan struct{})}
+	defer close(s.until)
+	d := run(s, stub{name: "b", applies: true, facts: map[string]any{"x": 1}})
+	if a := d.Sections["a"]; a.Status != report.StatusUnknown || len(a.Notes) != 1 || len(a.Facts) != 0 {
+		t.Errorf("a = %+v", a)
+	}
+	if d.Sections["b"].Status != report.StatusOK {
+		t.Errorf("b = %+v", d.Sections["b"])
+	}
+}
+
+func TestTheEndOfTheAuditIsBoundedForAllTogether(t *testing.T) {
+	defer func(a time.Duration) { lastGrace = a }(lastGrace)
+	lastGrace = 50 * time.Millisecond
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	until := make(chan struct{})
+	defer close(until)
+	var cs []Collector
+	for _, n := range []string{"a", "b", "c"} {
+		cs = append(cs, stuck{stub{name: n, applies: true}, until})
+	}
+	start := time.Now()
+	d := Run(ctx, Deps{Run: runner.NewFake(nil), FS: fstest.MapFS{}}, cs, Env{})
+	if len(d.Sections) != 3 || time.Since(start) > 5*time.Second {
+		t.Fatalf("%d sections in %s", len(d.Sections), time.Since(start))
+	}
+}

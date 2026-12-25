@@ -16,9 +16,14 @@ import (
 // hidden instead of the whole document being refused.
 const hiddenText = privacy.Hidden
 
-// siteText returns s, or hiddenText when the privacy filter would refuse it.
+// maxSiteText bounds one text chosen by a hosted site: it must not take the
+// room of the facts about the others.
+const maxSiteText = 512
+
+// siteText returns s, or hiddenText when the privacy filter would refuse it or
+// when it is longer than any real name.
 func siteText(key, s string) string {
-	if privacy.Leaks(key, s) {
+	if len(s) > maxSiteText || privacy.Leaks(key, s) {
 		return hiddenText
 	}
 	return s

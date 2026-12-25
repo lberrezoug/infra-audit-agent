@@ -243,22 +243,43 @@ func installPermanent(stdout, stderr io.Writer, env remoteEnv, platform string, 
 	st := env.Perm.Paths.LoadState()
 	box := env.Perm.Paths.Outbox()
 	st.LastFull, st.LastBeat = now, now
+	st.DeepFailed = enr.Deep
 	saveState(env.Perm, st, stderr)
-	if err := auditToOutbox(context.Background(), stdout, stderr, env.Perm, box, now, enr.Deep); err != nil {
-		fmt.Fprintf(stderr, "first audit failed (%v): the next one runs at the planned time\n", err)
-	} else if enr.Deep {
-		st.LastDeep = now
-		saveState(env.Perm, st, stderr)
+	// Before the audit: if it is killed, the timer goes on. Until it ends, the lock
+	// held here makes every pass of the timer leave at once.
+	if err := permanent.Start(env.Perm.System); err != nil {
+		fmt.Fprintf(stderr, "the timer did not start (%v): run systemctl start %s\n", err, permanent.TimerName)
 	}
 	client, err := env.Client(cfg.Platform)
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	during := func() mail { return mail{} }
+	if err == nil && enr.Deep { // it can last for hours
+		during = listen(ctx, stop, client, cfg, priv, st, box, env.Perm, stderr)
+	}
+	auditErr := auditToOutbox(ctx, stdout, stderr, env.Perm, box, now, enr.Deep)
+	stop()
+	got := during()
+	switch {
+	case got.revoked != nil:
+		return removeRevoked(stdout, stderr, env.Perm, got.revoked)
+	case got.uninstall:
+		fmt.Fprintln(stdout, "The platform asked to remove the agent.")
+		return uninstallHere(stdout, stderr, env.Perm, client, cfg, priv, false)
+	case !got.last.IsZero():
+		st.LastBeat, st.Pending, st.PendingDeep = got.last, got.audit, got.deep
+	}
+	if auditErr != nil {
+		fmt.Fprintf(stderr, "first audit failed (%v): the next one runs at the planned time\n", auditErr)
+	} else if enr.Deep {
+		st.LastDeep, st.DeepFailed = now, false
+	}
+	saveState(env.Perm, st, stderr)
 	if err == nil {
 		err = flush(stdout, stderr, client, cfg, priv, box)
 	}
 	if err != nil {
 		fmt.Fprintln(stderr, err)
-	}
-	if err := permanent.Start(env.Perm.System); err != nil {
-		fmt.Fprintf(stderr, "the timer did not start (%v): run systemctl start %s\n", err, permanent.TimerName)
 	}
 	next := schedule.NextFull(now, st.LastFull, st.Frac)
 	fmt.Fprintf(stdout, "The agent stays installed. Next audit: %s (server time).\nTo remove it: infra-audit-agent uninstall\n", next.Format("2006-01-02 15:04"))

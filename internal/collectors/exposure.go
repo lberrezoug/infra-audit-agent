@@ -11,7 +11,8 @@ import (
 )
 
 const (
-	// maxExposureSites bounds the sites examined from the outside.
+	// maxExposureSites bounds the sites examined from the outside; those after
+	// are "skipped".
 	maxExposureSites = 500
 	// exposureBudget bounds the whole section; sites left are "skipped".
 	exposureBudget = 5 * time.Minute
@@ -34,11 +35,9 @@ func (Exposure) Collect(ctx context.Context, d collect.Deps) (map[string]any, er
 	if domains == nil {
 		return nil, fmt.Errorf("hosted domains could not be listed")
 	}
-	if len(domains) > maxExposureSites {
-		return nil, fmt.Errorf("more than %d sites", maxExposureSites)
-	}
 	ctx, cancel := context.WithTimeout(ctx, exposureBudget)
 	defer cancel()
+	end, examined := time.Now().Add(exposureBudget), 0
 	sites := make([]any, len(domains))
 	looked := map[int]exposure.Site{}
 	for i, dom := range domains {
@@ -54,7 +53,12 @@ func (Exposure) Collect(ctx context.Context, d collect.Deps) (map[string]any, er
 			sites[i] = map[string]any{"domain": dom, "status": "skipped"}
 			continue
 		}
-		siteCtx, done := context.WithTimeout(ctx, siteBudget)
+		if examined++; examined > maxExposureSites {
+			sites[i] = map[string]any{"domain": dom, "status": "skipped"}
+			continue
+		}
+		// Slow sites do not take the time of those that come after.
+		siteCtx, done := context.WithTimeout(ctx, fairShare(time.Until(end), len(domains)-i, siteBudget))
 		looked[i] = exposure.Look(siteCtx, siteProber(d.Probe, h.ssl), h.ip, dom, exposure.Common)
 		done()
 	}

@@ -77,6 +77,11 @@ var (
 	pickupRe    = regexp.MustCompile(`^(\w+): uid=\d+ from=<([^>]*)>`)
 	deliveryRe  = regexp.MustCompile(`^(\w+): to=<[^>]*>,.*? relay=([^,\[ ]+)[^,]*,.* status=(?:deferred|bounced) \((.*)\)`)
 	smtpFailRe  = regexp.MustCompile(`^warning: [^ ]*\[([0-9A-Fa-f:.]+)\](?::\d+)?: SASL [\w-]+ authentication failed`)
+	// The same lines in a form not read by the others: their start is still what the
+	// program writes, never what a stranger typed.
+	saslWarnRe  = regexp.MustCompile(`^warning: [^ ]*\[[^\] ]*\][^ ]* SASL .* authentication failed`)
+	imapWarnRe  = regexp.MustCompile(`^[a-z0-9]+-login: [^<]*\(auth failed, `)
+	imapLoginRe = regexp.MustCompile(`^[a-z0-9]+-login: (?:Login|Logged in): `)
 	imapFailRe  = regexp.MustCompile(`^(?:imap|pop3|managesieve|submission)-login: [^<]*\(auth failed, (\d{1,6}) attempts[^<]*user=<.*>, (?:method=[\w-]+, )?rip=([0-9A-Fa-f:.]+), lip=`)
 	removedRe   = regexp.MustCompile(`^(\w+): removed$`)
 	dovecotRe   = regexp.MustCompile(`^(?:imap|pop3)-login: (?:Login|Logged in): user=<([^>]+)>.*?\brip=([0-9A-Fa-f:.]+)`)
@@ -172,10 +177,16 @@ const (
 	maxRefusals = 1_000_000
 )
 
-func mergeAccounts(dst, src map[uint64]*account) {
+// mergeAccounts keeps at most maxAccounts over all the files read.
+func (st *state) mergeAccounts(dst, src map[uint64]*account) {
 	for k, a := range src {
 		d := dst[k]
 		if d == nil {
+			if st.logins >= maxAccounts {
+				st.lines.Unparsed++ // said, not hidden: the counts are too low
+				continue
+			}
+			st.logins++
 			dst[k] = a
 			continue
 		}
@@ -195,8 +206,8 @@ func (st *state) merge(src *state) {
 	}
 	for name, s := range src.domains {
 		d := st.dom(name)
-		mergeAccounts(d.smtp, s.smtp)
-		mergeAccounts(d.imap, s.imap)
+		st.mergeAccounts(d.smtp, s.smtp)
+		st.mergeAccounts(d.imap, s.imap)
 		for k, n := range s.sentDay {
 			d.sentDay[k] += n
 		}
@@ -345,7 +356,7 @@ func (a *Analyzer) add(l Line) {
 	switch {
 	// Before the accepted logins: a refused one names its account the same way.
 	case program == "smtpd" && strings.HasPrefix(text, "warning: "):
-		if !strings.Contains(text, "]: SASL ") || !strings.Contains(text, " authentication failed") {
+		if !saslWarnRe.MatchString(text) {
 			return
 		}
 		m := smtpFailRe.FindStringSubmatch(text)
@@ -371,7 +382,7 @@ func (a *Analyzer) add(l Line) {
 			acc.sent[day]++
 			d.sentDay[day]++
 		}
-	case program == "dovecot" && strings.Contains(text, "-login: ") && strings.Contains(text, "(auth failed, "):
+	case program == "dovecot" && imapWarnRe.MatchString(text):
 		m := imapFailRe.FindStringSubmatch(text)
 		if m == nil {
 			st.lines.Unparsed++
@@ -380,7 +391,7 @@ func (a *Analyzer) add(l Line) {
 		n, _ := strconv.Atoi(m[1]) // digits only
 		st.lines.IMAPFailed += n
 		a.refused(st, n, m[2], l.Time)
-	case program == "dovecot" && (strings.Contains(text, "-login: Login: ") || strings.Contains(text, "-login: Logged in: ")):
+	case program == "dovecot" && imapLoginRe.MatchString(text):
 		m := dovecotRe.FindStringSubmatch(text)
 		if m == nil {
 			st.lines.Unparsed++
@@ -435,8 +446,9 @@ func (a *Analyzer) add(l Line) {
 	}
 }
 
-// message reads the start of a syslog line, written by the system: time, host
-// and program. It returns the short name of a program of the mail system and
+// message reads the start of a syslog line: time, host and program. The tag of
+// the program is trusted, although an account of this server that may write to the
+// system log can use any tag: the counters are those of the log, not a proof. It returns the short name of a program of the mail system and
 // what it wrote; for any other one program is "" and text starts at its tag. ok is false when the line
 // does not start this way.
 func message(line string) (program, text string, ok bool) {

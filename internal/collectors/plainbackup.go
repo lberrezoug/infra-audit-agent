@@ -28,11 +28,14 @@ var backupTools = []struct{ name, bin string }{
 var (
 	binDirs      = []string{"usr/bin", "usr/sbin", "usr/local/bin", "usr/local/sbin"}
 	backupDirs   = []string{"backup", "backups", "var/backup", "var/backups", "srv/backup", "srv/backups", "opt/backup", "opt/backups", "home/backup", "home/backups", "root/backup", "root/backups", "mnt/backup", "mnt/backups", "data/backup", "data/backups"}
-	cronDirs     = []string{"etc/cron.d", "etc/cron.hourly", "etc/cron.daily", "etc/cron.weekly", "etc/cron.monthly", "var/spool/cron", "var/spool/cron/crontabs"}
-	backupFile   = regexp.MustCompile(`(?i)\.(tar|tgz|tbz2?|txz|tar\.[a-z0-9]+|sql|sql\.[a-z0-9]+|dump|zip|7z|gz|xz|zst|bz2|bak|vma|qcow2)$`)
-	backupWords  = regexp.MustCompile(`(?i)\b(restic|borg|borgmatic|kopia|duplicity|rsnapshot|rdiff-backup|proxmox-backup-client|automysqlbackup|autopostgresqlbackup|mysqldump|mariadb-dump|mariabackup|xtrabackup|pg_dump(all)?|pg_basebackup)\b|backup`)
-	systemOwn    = regexp.MustCompile(`^(dpkg|apt|alternatives|passwd|shadow|group|gshadow|aptitude|infodir)\b`)
-	systemOwnJob = regexp.MustCompile(`^(dpkg|dpkg-db-backup|apt-compat|etckeeper|lvm2.*)(\.timer)?$`)
+	cronDirs     = []string{"etc/cron.d", "etc/cron.hourly", "etc/cron.daily", "etc/cron.weekly", "etc/cron.monthly"}
+	userCronDirs = []string{"var/spool/cron", "var/spool/cron/crontabs"}
+	// Accounts whose crontab can save the server; anyone can write in their own.
+	backupAccounts = map[string]bool{"root": true, "backup": true, "postgres": true, "mysql": true}
+	backupFile     = regexp.MustCompile(`(?i)\.(tar|tgz|tbz2?|txz|tar\.[a-z0-9]+|sql|sql\.[a-z0-9]+|dump|zip|7z|gz|xz|zst|bz2|bak|vma|qcow2)$`)
+	backupWords    = regexp.MustCompile(`(?i)\b(restic|borg|borgmatic|kopia|duplicity|rsnapshot|rdiff-backup|proxmox-backup-client|automysqlbackup|autopostgresqlbackup|mysqldump|mariadb-dump|mariabackup|xtrabackup|pg_dump(all)?|pg_basebackup)\b|backup`)
+	systemOwn      = regexp.MustCompile(`^(dpkg|apt|alternatives|passwd|shadow|group|gshadow|aptitude|infodir)\b`)
+	systemOwnJob   = regexp.MustCompile(`^(dpkg|dpkg-db-backup|apt-compat|etckeeper|lvm2.*)(\.timer)?$`)
 )
 
 const (
@@ -111,6 +114,22 @@ func backupScheduled(fsys fs.FS) (found, sure bool) {
 			if !e.IsDir() && !systemOwnJob.MatchString(e.Name()) && has(dir+"/"+e.Name()) {
 				return true, true
 			}
+		}
+	}
+	for _, dir := range userCronDirs {
+		entries, err := safefs.ReadDir(fsys, dir, maxJobs)
+		if err != nil {
+			unread(err)
+			continue
+		}
+		for _, e := range entries {
+			if e.IsDir() || !has(dir+"/"+e.Name()) {
+				continue
+			}
+			if backupAccounts[e.Name()] {
+				return true, true
+			}
+			sure = false // the job of one person: it may save the server, or nothing
 		}
 	}
 	entries, err := safefs.ReadDir(fsys, "etc/systemd/system/timers.target.wants", maxJobs)

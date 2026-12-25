@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"math/rand/v2"
 	"strings"
+	"syscall"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -265,12 +266,12 @@ func labSiteNames(m fstest.MapFS) map[string]bool {
 	return names
 }
 
-func TestImagesAreReadOnlyAtBothEnds(t *testing.T) {
-	big := make([]byte, 600<<10)
+func TestVeryLargeImagesAreReadOnlyAtBothEnds(t *testing.T) {
+	big := make([]byte, 9<<20)
 	copy(big[len(big)-100:], "<?php system($_GET[1]); ?>")
 	m := fstest.MapFS{"var/www/vhosts/x.test/httpdocs/a.jpg": {Data: big}}
 	r := Sites(context.Background(), m, now, DefaultLimits)
-	if r.Status != StatusOK || site(r, "x.test").ImagesWithPHP != 1 || r.BytesRead > 300<<10 {
+	if r.Status != StatusOK || site(r, "x.test").ImagesWithPHP != 1 || r.BytesRead > 8<<20+1 {
 		t.Fatalf("%+v", r)
 	}
 }
@@ -375,7 +376,7 @@ func TestABlobNextToADecodingCall(t *testing.T) {
 }
 
 func TestALargeImageIsSaidToBeReadInPart(t *testing.T) {
-	m := fstest.MapFS{"var/www/vhosts/x.test/httpdocs/a.jpg": {Data: make([]byte, 600<<10)}}
+	m := fstest.MapFS{"var/www/vhosts/x.test/httpdocs/a.jpg": {Data: make([]byte, 9<<20)}}
 	if s := site(Sites(context.Background(), m, now, DefaultLimits), "x.test"); s.ImagesInPart != 1 || s.SkippedLarge != 0 {
 		t.Fatalf("%+v", s)
 	}
@@ -413,6 +414,56 @@ func TestASlowSiteDoesNotTakeTheTimeOfTheOthers(t *testing.T) {
 	for _, s := range []string{"b.test", "c.test", "d.test"} {
 		if site(r, s).Suspicious != 1 {
 			t.Errorf("%s was not read", s)
+		}
+	}
+}
+
+func TestCodeInTheMiddleOfAPhotoIsFound(t *testing.T) {
+	photo := make([]byte, 3<<20)
+	copy(photo[len(photo)/2:], "<?php system($_GET[1]); ?>")
+	m := fstest.MapFS{"var/www/vhosts/x.test/httpdocs/a.jpg": {Data: photo}}
+	if s := site(Sites(context.Background(), m, now, DefaultLimits), "x.test"); s.ImagesWithPHP != 1 || s.ImagesInPart != 0 {
+		t.Fatalf("%+v", s)
+	}
+}
+
+func TestAPackageFolderInsideUploadsIsStillUploads(t *testing.T) {
+	for p, want := range map[string]bool{
+		"httpdocs/uploads/vendor/x.php":           true,
+		"httpdocs/images/node_modules/x.php":      true,
+		"httpdocs/vendor/pkg/images/x.php":        false,
+		"httpdocs/node_modules/pkg/css/index.php": false,
+	} {
+		if InStaticDir(p) != want {
+			t.Errorf("%s: want %v", p, want)
+		}
+	}
+}
+
+func TestALinkThatHidesFilesIsSaid(t *testing.T) {
+	const web = "var/www/vhosts/x.test/httpdocs/"
+	link := func(to string, uid uint32) *fstest.MapFile {
+		return &fstest.MapFile{Mode: fs.ModeSymlink | 0o777, Data: []byte(to), Sys: &syscall.Stat_t{Uid: uid}}
+	}
+	for name, c := range map[string]struct {
+		link *fstest.MapFile
+		at   string
+		want int
+	}{
+		"PHP outside the site":         {link("../../../../../srv/x.php", 1000), "a.php", 1},
+		"a folder outside the site":    {link("../../../../../srv", 1000), "a", 1},
+		"PHP under another extension":  {link("notes.txt", 1000), "a.php", 1},
+		"PHP read at its own place":    {link("index.php", 1000), "a.php", 0},
+		"a folder of the site":         {link("sub", 1000), "a", 0},
+		"a link of the administrator":  {link("../../../../../srv", 0), "a", 0},
+		"the programs of the panel":    {link("../../../../../opt/plesk/node", 1000), "a", 0},
+		"a folder anyone may write in": {link("../../../../../opt/open", 1000), "a", 1},
+		"an image outside of the site": {link("../../../../../srv/x.png", 1000), "a.png", 0},
+	} {
+		m := fstest.MapFS{web + "index.php": {}, web + "notes.txt": {}, web + "sub/b.txt": {}, "srv/x.php": {}, "srv/x.png": {},
+			"opt/plesk/node": {Mode: fs.ModeDir | 0o755, Sys: &syscall.Stat_t{}}, "opt/open": {Mode: fs.ModeDir | 0o777, Sys: &syscall.Stat_t{}}, web + c.at: c.link}
+		if s := site(Sites(context.Background(), m, now, DefaultLimits), "x.test"); s.Unreadable != c.want {
+			t.Errorf("%s: %+v", name, s)
 		}
 	}
 }

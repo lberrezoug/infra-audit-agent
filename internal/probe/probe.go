@@ -102,6 +102,9 @@ func (l *Local) tlsConfig(host string) *tls.Config {
 	return &tls.Config{ServerName: host, InsecureSkipVerify: true} // #nosec G402 -- reading untrusted certificates is the point of this probe
 }
 
+// maxIssuer is longer than the name of any real authority.
+const maxIssuer = 128
+
 func (l *Local) Cert(ctx context.Context, addr, host string) (Cert, error) {
 	target, err := l.target(addr, host)
 	if err != nil {
@@ -121,6 +124,10 @@ func (l *Local) Cert(ctx context.Context, addr, host string) (Cert, error) {
 	issuer := c.Issuer.CommonName
 	if len(c.Issuer.Organization) > 0 {
 		issuer = c.Issuer.Organization[0]
+	}
+	// The site chooses it when it signs its own certificate.
+	if r := []rune(issuer); len(r) > maxIssuer {
+		issuer = string(r[:maxIssuer])
 	}
 	return Cert{
 		NotAfter:   c.NotAfter.UTC(),
