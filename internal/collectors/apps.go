@@ -40,16 +40,7 @@ func (Apps) Collect(ctx context.Context, d collect.Deps) (map[string]any, error)
 	laravel := []any{}
 	apps, cut, ok := findLaravel(ctx, d.FS)
 	nodes, nodeErr := run(ctx, d, "node-list")
-	probes := newAppProbes(ctx) // after the search: it must not take their time
-	defer probes.end()
-	folders := map[string]bool{} // of the sites that hold applications
-	for _, app := range apps {
-		folders[vhostFolder(app)] = true
-	}
-	for _, dom := range nodeDomains(nodes) {
-		folders[sites[dom].customer(dom)] = true
-	}
-	probes.share(len(folders))
+	var probes appProbes
 	packages := packageBudget{used: map[string]int{}}
 	for _, app := range apps {
 		if ctx.Err() != nil {
@@ -76,7 +67,7 @@ func (Apps) Collect(ctx context.Context, d collect.Deps) (map[string]any, error)
 			site := sites[dom]
 			if root := site.root; root == app || root == app+"/public" {
 				l["domain"], l["public_root_ok"] = dom, root == app+"/public"
-				l["exposed_files"] = probes.exposed(d, site, dom, exposure.Laravel)
+				probes.add(l, site, dom, exposure.Laravel)
 				matched = true
 			}
 		}
@@ -84,7 +75,7 @@ func (Apps) Collect(ctx context.Context, d collect.Deps) (map[string]any, error)
 		// reachable under that path: its files are probed there.
 		if dom, sub := servedUnder(sites, app); !matched && dom != "" {
 			l["domain"], l["public_root_ok"], l["web_path"] = dom, false, siteText("path", sub)
-			l["exposed_files"] = probes.exposed(d, sites[dom], dom, exposure.Under(sub, exposure.Laravel))
+			probes.add(l, sites[dom], dom, exposure.Under(sub, exposure.Laravel))
 		}
 		laravel = append(laravel, l)
 	}
@@ -104,10 +95,6 @@ func (Apps) Collect(ctx context.Context, d collect.Deps) (map[string]any, error)
 	} else {
 		notes = append(notes, "Laravel applications could not all be searched") // left out: unknown
 	}
-	if nodeErr != nil {
-		notes = append(notes, "Node.js applications could not be listed") // left out: unknown
-		return f, collect.Partial(notes...)
-	}
 	node := []any{}
 	for _, dom := range nodeDomains(nodes) {
 		n := map[string]any{"domain": dom}
@@ -116,12 +103,16 @@ func (Apps) Collect(ctx context.Context, d collect.Deps) (map[string]any, error)
 			n["version"], n["mode"], n["enabled"] = kv["Version"], kv["Mode"], kv["Node.js"] == "enabled"
 			n["doc_root_is_app_root"] = kv["Document root"] != "" && kv["Document root"] == kv["Application root"]
 			packages.put(n, sites[dom].customer(dom), nodeDeps(d, sites[dom].root, kv["Document root"], kv["Application root"]))
-			n["exposed_files"] = probes.exposed(d, sites[dom], dom, exposure.Node(kv["Startup file"]))
+			probes.add(n, sites[dom], dom, exposure.Node(kv["Startup file"]))
 		}
 		node = append(node, n)
 	}
-	f["node"] = node
-	if probes.cut {
+	if nodeErr == nil {
+		f["node"] = node
+	} else {
+		notes = append(notes, "Node.js applications could not be listed") // left out: unknown
+	}
+	if !probes.run(ctx, d) {
 		notes = append(notes, "some applications were not looked at from the outside: not enough time") // their exposed_files are unknown
 	}
 	return f, collect.Partial(notes...)
@@ -398,28 +389,48 @@ var (
 	appSiteBudget = siteBudget // for all the applications of one domain
 )
 
-type appProbes struct {
-	ctx       context.Context
-	end       context.CancelFunc
-	used      map[string]time.Duration // per domain
-	spent     map[string]time.Duration // per customer
-	customers int                      // that hold applications
-	cut       bool                     // an application was left out
+// appProbes holds the applications to look at from the outside, until all are known.
+type appProbes []appProbe
+
+type appProbe struct {
+	app    map[string]any // receives "exposed_files"; nil means unknown
+	site   hostedSite
+	domain string
+	checks []exposure.Check
 }
 
-// share says how many customers hold applications: one of them may own any
-// number of slow domains.
-func (p *appProbes) share(n int) { p.customers = n }
+func (p *appProbes) add(app map[string]any, site hostedSite, dom string, checks []exposure.Check) {
+	*p = append(*p, appProbe{app, site, dom, checks})
+}
 
-// room is what a customer may still use of the time left: all of it but the equal
-// share of each customer not looked at yet, and always enough for a normal site.
-func (p *appProbes) room(customer string, left time.Duration) time.Duration {
-	waiting := p.customers - len(p.spent)
-	if _, seen := p.spent[customer]; !seen {
-		waiting--
+// run looks at one application of every customer, then at their second ones: a
+// customer with any number of slow ones delays the others by one at each turn.
+// It returns false when some were left out.
+func (p appProbes) run(ctx context.Context, d collect.Deps) bool {
+	end := time.Now().Add(appsBudget)
+	ctx, done := context.WithDeadline(ctx, end)
+	defer done()
+	customers := make([]string, len(p))
+	for i, a := range p {
+		customers[i] = a.site.customer(a.domain)
 	}
-	kept := time.Duration(max(waiting, 0)) * (appsBudget / time.Duration(max(p.customers, 1)))
-	return max(left-kept, minSiteShare-p.spent[customer])
+	used, all := map[string]time.Duration{}, true
+	for n, i := range inTurn(customers) {
+		a := p[i]
+		a.app["exposed_files"] = []any(nil)
+		left := min(appSiteBudget-used[a.domain], fairShare(time.Until(end), len(p)-n, appSiteBudget))
+		if left <= 0 || ctx.Err() != nil {
+			all = false
+			continue
+		}
+		start := time.Now()
+		siteCtx, cancel := context.WithTimeout(ctx, left)
+		a.app["exposed_files"] = exposed(siteCtx, d, a.site, a.domain, a.checks)
+		all = all && siteCtx.Err() == nil
+		cancel()
+		used[a.domain] += time.Since(start)
+	}
+	return all
 }
 
 // fairShare is the part of the time left that one of n sites may use: at least
@@ -430,32 +441,6 @@ func fairShare(left time.Duration, n int, limit time.Duration) time.Duration {
 
 // minSiteShare is enough for a site that answers normally.
 const minSiteShare = 8 * time.Second
-
-func newAppProbes(ctx context.Context) *appProbes {
-	ctx, end := context.WithTimeout(ctx, appsBudget)
-	return &appProbes{ctx: ctx, end: end, used: map[string]time.Duration{}, spent: map[string]time.Duration{}}
-}
-
-// exposed probes within the time left for the site; nil means unknown.
-func (p *appProbes) exposed(d collect.Deps, site hostedSite, dom string, checks []exposure.Check) []any {
-	customer := site.customer(dom)
-	left := appSiteBudget - p.used[dom]
-	if end, ok := p.ctx.Deadline(); ok {
-		left = min(left, p.room(customer, time.Until(end)))
-	}
-	if left <= 0 || p.ctx.Err() != nil {
-		p.cut = true
-		return nil
-	}
-	ctx, cancel := context.WithTimeout(p.ctx, left)
-	defer cancel()
-	start := time.Now()
-	out := exposed(ctx, d, site, dom, checks)
-	p.used[dom] += time.Since(start)
-	p.spent[customer] += time.Since(start)
-	p.cut = p.cut || ctx.Err() != nil
-	return out
-}
 
 // exposed lists the sensitive files the site hands out, recognised by their
 // content (a 200 alone proves nothing on a site that answers everything).

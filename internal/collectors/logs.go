@@ -66,7 +66,7 @@ var (
 	failedNo  = regexp.MustCompile(` failed \((\d+): `)
 	// The code Apache writes after its fields is its own; the text after it often quotes
 	// the address asked for. Only AH01071 is followed by what PHP wrote.
-	apacheCode = regexp.MustCompile(`^(?:\[[^\]]*\] )+(?:\(\d+\)[^:]*: )?(?:\[[^\]]*\] )?AH\d{5}: `)
+	apacheCode = regexp.MustCompile(`^(?:\[[^\]]*\] )+(?:[\w./-]+\(\d+\): )?(?:\((?:EAI )?\d+\)[^:]*: )?(?:\[[^\]]*\] )?AH\d{5}: `)
 	fpmKinds   = []logKind{{"php_pool_full", regexp.MustCompile(`server reached (?:pm\.)?max_children setting`)}}
 	dbKinds    = []logKind{
 		{"db_corrupt", regexp.MustCompile(`(?i)is marked as crashed|database page corruption|index for table .* is corrupt`)},

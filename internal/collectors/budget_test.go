@@ -61,27 +61,42 @@ func TestThePackagesOfOneSiteAreBounded(t *testing.T) {
 	}
 }
 
-func TestEveryCustomerIsLookedAtBeforeTheSecondDomainOfOne(t *testing.T) {
-	hosted := map[string]hostedSite{"d.test": {root: "var/www/vhosts/d.test/httpdocs"}}
-	domains := []string{}
-	for _, d := range []string{"a1.test", "a2.test", "a3.test"} {
-		hosted[d] = hostedSite{root: "var/www/vhosts/a.test/" + d}
-		domains = append(domains, d)
+// hangingProbe never answers for the domains of one customer.
+type hangingProbe struct{ probe.Fake }
+
+func (p hangingProbe) Get(ctx context.Context, _, host, _ string) (probe.Response, error) {
+	if strings.HasPrefix(host, "slow") {
+		<-ctx.Done()
+		return probe.Response{}, ctx.Err()
 	}
-	if got := fmt.Sprint(inTurn(append(domains, "d.test", "unknown.test"), hosted)); got != "[0 3 4 1 2]" {
+	return probe.Response{Code: 404}, nil
+}
+
+func TestACustomerWithManySlowSitesTakesNoTimeFromTheOthers(t *testing.T) {
+	if got := fmt.Sprint(inTurn([]string{"a", "a", "a", "d", "b"})); got != "[0 3 4 1 2]" {
 		t.Fatal(got)
 	}
-	p := newAppProbes(context.Background())
-	defer p.end()
-	p.share(2)
-	first := p.room("a", appsBudget)
-	p.spent["a"] = first
-	if again := p.room("a", appsBudget-first); first != appsBudget/2 || again > 0 {
-		t.Errorf("one customer takes %v then %v, nothing is left for the other", first, again)
+	defer func(a, b time.Duration) { appsBudget, appSiteBudget = a, b }(appsBudget, appSiteBudget)
+	appsBudget, appSiteBudget = 400*time.Millisecond, 40*time.Millisecond
+	var p appProbes
+	add := func(dom, folder string) map[string]any {
+		app := map[string]any{}
+		p.add(app, hostedSite{root: "var/www/vhosts/" + folder + "/" + dom, ip: "192.0.2.1"}, dom, nil)
+		return app
 	}
-	p.spent["d"] = time.Second // the other one was quick: its time is given back
-	if again := p.room("a", appsBudget-first-time.Second); again != appsBudget-first-time.Second {
-		t.Errorf("time nobody uses is lost: %v", again)
+	first := add("v1.test", "v.test")
+	for i := range 40 {
+		add(fmt.Sprintf("slow%d.test", i), "a.test")
+	}
+	second, third := add("v2.test", "v.test"), add("v3.test", "v.test")
+	d := collect.Deps{Probe: hangingProbe{}}
+	if p.run(context.Background(), d) {
+		t.Error("the sites left out must be said")
+	}
+	for i, app := range []map[string]any{first, second, third} {
+		if app["exposed_files"].([]any) == nil {
+			t.Errorf("site %d of the other customer was not looked at", i+1)
+		}
 	}
 }
 

@@ -47,7 +47,11 @@ func (Exposure) Collect(ctx context.Context, d collect.Deps) (map[string]any, er
 			hostedLeft++
 		}
 	}
-	order := inTurn(domains, hosted)
+	customers := make([]string, len(domains))
+	for i, dom := range domains {
+		customers[i] = hosted[dom].customer(dom)
+	}
+	order := inTurn(customers)
 	for _, i := range order {
 		dom := domains[i]
 		h, ok := hosted[dom]
@@ -122,13 +126,11 @@ func (Exposure) Collect(ctx context.Context, d collect.Deps) (map[string]any, er
 	return map[string]any{"sites": sites}, nil
 }
 
-// inTurn gives the order of the domains: the first one of every customer, then
-// the second ones. A customer with hundreds of slow domains delays
-// the second try of the others at most.
-func inTurn(domains []string, hosted map[string]hostedSite) []int {
-	seen, rank, order := map[string]int{}, make([]int, len(domains)), make([]int, len(domains))
-	for i, dom := range domains {
-		c := hosted[dom].customer(dom)
+// inTurn gives the order of a list that says whose each item is: the first one of
+// every customer, then the second ones.
+func inTurn(customers []string) []int {
+	seen, rank, order := map[string]int{}, make([]int, len(customers)), make([]int, len(customers))
+	for i, c := range customers {
 		order[i], rank[i] = i, seen[c]
 		seen[c]++
 	}

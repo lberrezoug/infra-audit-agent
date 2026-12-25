@@ -211,6 +211,7 @@ func TestAVisitorCannotForgeAnErrorOfTheSite(t *testing.T) {
 		apache + "[client 192.0.2.1:1] AH01079: failed to make connection to backend: httpd-UDS":                                          "php_unreachable",
 		apache + "[client 192.0.2.1:1] AH01071: Got error 'PHP message: PHP Fatal error:  Uncaught Error: x'":                             "php_fatal",
 		apache + "[client 192.0.2.1:1] PHP Fatal error:  Uncaught Error: x":                                                               "php_fatal",
+		apache + "mod_proxy_fcgi.c(912): [client 192.0.2.1:1] AH01078: serving URL fcgi://x/AH01079: y":                                   "",
 		`2026/12/25 10:00:00 [error] 1#1: *1 FastCGI sent in stderr: "PHP message: login of AH99999: x PHP message: PHP Fatal error:  x"`: "php_fatal",
 		`2026/12/25 10:00:00 [error] 1#1: *1 open() "/x/` + strings.Repeat("a", 1900) + `" failed (28: No space left on device)" ...`:     "",
 		`2026/12/25 10:00:00 [error] 1#1: *1 open() "/x/a" failed (28: No space left on device), client: 192.0.2.1, request: "GET /a"`:    "disk_full",
