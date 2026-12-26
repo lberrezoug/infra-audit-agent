@@ -17,7 +17,7 @@ import (
 func remoteSetup(t *testing.T, sendStatus int) (remoteEnv, string, *httptest.Server) {
 	t.Helper()
 	dir := t.TempDir()
-	self := filepath.Join(dir, "infra-audit-agent")
+	self := filepath.Join(dir, "hostaudit-agent")
 	if err := os.WriteFile(self, []byte("bin"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +37,7 @@ func remoteSetup(t *testing.T, sendStatus int) (remoteEnv, string, *httptest.Ser
 			return map[bool]int{true: 0, false: 1}[os.WriteFile(args[1], []byte(`{"x":1}`), 0o600) == nil]
 		},
 		Getenv: func(string) string { return "" },
-		Self:   self, Fallback: filepath.Join(dir, "infra-audit.json"), TempDir: dir,
+		Self:   self, Fallback: filepath.Join(dir, "hostaudit.json"), TempDir: dir,
 		Client: func(p string) (*upload.Client, error) {
 			c, err := upload.New(p)
 			if c != nil {
@@ -93,7 +93,7 @@ func TestRunKeepsTheAuditWhenRefused(t *testing.T) {
 	if code := remote([]string{"--platform", srv.URL, "--code", goodCode}, &out, &errb, env); code != 6 {
 		t.Fatalf("exit %d: %s", code, errb.String())
 	}
-	info, err := os.Stat(filepath.Join(dir, "infra-audit.json"))
+	info, err := os.Stat(filepath.Join(dir, "hostaudit.json"))
 	if err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("fallback: %v %v", info, err)
 	}
@@ -120,7 +120,7 @@ func TestRunRefusesABadCodeOrAddress(t *testing.T) {
 func TestRunInTheBackgroundReturnsOnceEnrolled(t *testing.T) {
 	env, dir, srv := remoteSetup(t, 201)
 	defer srv.Close()
-	env.LogPath = filepath.Join(dir, "infra-audit.log")
+	env.LogPath = filepath.Join(dir, "hostaudit.log")
 	env.Detach = func(log string) (<-chan int, error) {
 		if err := os.WriteFile(log, []byte("Audit started: 2026-12-21 14:00:00 (server time)\nEnrolled as web-1 (ACME).\n"), 0o600); err != nil {
 			t.Fatal(err)
@@ -142,7 +142,7 @@ func TestRunInTheBackgroundReturnsOnceEnrolled(t *testing.T) {
 func TestRunInTheBackgroundReportsAnEarlyFailure(t *testing.T) {
 	env, dir, srv := remoteSetup(t, 201)
 	defer srv.Close()
-	env.LogPath = filepath.Join(dir, "infra-audit.log")
+	env.LogPath = filepath.Join(dir, "hostaudit.log")
 	env.Detach = func(log string) (<-chan int, error) {
 		_ = os.WriteFile(log, []byte("enrollment failed: code already used\n"), 0o600)
 		c := make(chan int, 1)
@@ -158,7 +158,7 @@ func TestRunInTheBackgroundReportsAnEarlyFailure(t *testing.T) {
 func TestRunWritesStartEndAndDuration(t *testing.T) {
 	env, dir, srv := remoteSetup(t, 201)
 	defer srv.Close()
-	env.LogPath, env.LockPath = filepath.Join(dir, "infra-audit.log"), filepath.Join(dir, "lock")
+	env.LogPath, env.LockPath = filepath.Join(dir, "hostaudit.log"), filepath.Join(dir, "lock")
 	at := time.Date(2026, 12, 21, 14, 0, 0, 0, time.Local)
 	env.Now = func() time.Time { at = at.Add(36 * time.Minute); return at }
 	var out, errb bytes.Buffer
@@ -175,7 +175,7 @@ func TestRunWritesStartEndAndDuration(t *testing.T) {
 func TestOneAuditAtATime(t *testing.T) {
 	env, dir, srv := remoteSetup(t, 201)
 	defer srv.Close()
-	env.LogPath, env.LockPath = filepath.Join(dir, "infra-audit.log"), filepath.Join(dir, "lock")
+	env.LogPath, env.LockPath = filepath.Join(dir, "hostaudit.log"), filepath.Join(dir, "lock")
 	release, ok := lockRun(env.LockPath)
 	if !ok {
 		t.Fatal("first lock refused")
@@ -190,7 +190,7 @@ func TestOneAuditAtATime(t *testing.T) {
 func TestASecondRunLeavesTheRunningAuditAlone(t *testing.T) {
 	env, dir, srv := remoteSetup(t, 201)
 	defer srv.Close()
-	env.LogPath, env.LockPath = filepath.Join(dir, "infra-audit.log"), filepath.Join(dir, "lock")
+	env.LogPath, env.LockPath = filepath.Join(dir, "hostaudit.log"), filepath.Join(dir, "lock")
 	if err := os.WriteFile(env.LogPath, []byte("first audit\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}

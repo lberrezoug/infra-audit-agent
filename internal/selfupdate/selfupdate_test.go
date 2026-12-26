@@ -31,10 +31,10 @@ func TestNewer(t *testing.T) {
 	}
 }
 
-// The real release key signed this file for v1.0.0 (platform test fixture).
+// The real release key signed this made-up file for v1.0.0.
 func TestVerifyWithTheRealReleaseKey(t *testing.T) {
-	sums := []byte(strings.Repeat("a", 64) + "  infra-audit-agent-linux-amd64\n")
-	sig := []byte("izDB/zU5vysCI5083vQswlezqvf5qiAkz/ITxm8bm73wO3lMlRID4OTyi2BNoOaeAQG3ETYVIHgOPjZlnk+CBg==\n")
+	sums := []byte(strings.Repeat("a", 64) + "  hostaudit-agent-linux-amd64\n")
+	sig := []byte("e/GDPKA+uUu8v3XoxZQKnw1BDMuOFDb4+ReAP91LNOX8dWzs+2D0wgyry1QjXtK6XxyeHjUq+aJ1C4nc0WxRAA==\n")
 	if got, err := Verify("1.0.0", sums, sig, releaseKey); err != nil || got != strings.Repeat("a", 64) {
 		t.Fatalf("%q %v", got, err)
 	}
@@ -63,7 +63,7 @@ func release(t *testing.T, version string, bin []byte) (fakeRelease, ed25519.Pub
 	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
 	sum := sha256.Sum256(bin)
 	sums := []byte(hex.EncodeToString(sum[:]) + "  " + Asset + "\n")
-	sig := ed25519.Sign(priv, append([]byte("infra-audit-agent v"+version+"\n"), sums...))
+	sig := ed25519.Sign(priv, append([]byte("hostaudit-agent v"+version+"\n"), sums...))
 	base := ReleaseURL + "/v" + version + "/"
 	return fakeRelease{files: map[string][]byte{
 		base + "SHA256SUMS": sums, base + Asset: bin,
@@ -72,7 +72,7 @@ func release(t *testing.T, version string, bin []byte) (fakeRelease, ed25519.Pub
 }
 
 func TestUpdateReplacesTheBinary(t *testing.T) {
-	dest := filepath.Join(t.TempDir(), "infra-audit-agent")
+	dest := filepath.Join(t.TempDir(), "hostaudit-agent")
 	_ = os.WriteFile(dest, []byte("old"), 0o755)
 	bin := []byte("\x7fELF new agent")
 	rel, pub, _ := release(t, "1.6.0", bin)
@@ -105,7 +105,7 @@ func TestUpdateRefusals(t *testing.T) {
 			return r, k, "1.6.0", "1.5.0"
 		},
 	} {
-		dest := filepath.Join(t.TempDir(), "infra-audit-agent")
+		dest := filepath.Join(t.TempDir(), "hostaudit-agent")
 		_ = os.WriteFile(dest, []byte("old"), 0o755)
 		rel, pub, _ := release(t, "1.6.0", bin)
 		r, k, v, cur := tc(rel, pub)

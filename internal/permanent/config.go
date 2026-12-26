@@ -24,18 +24,18 @@ func (p Paths) join(parts ...string) string {
 	return filepath.Join(append([]string{p.Root}, parts...)...)
 }
 
-func (p Paths) ConfDir() string  { return p.join("etc", "infra-audit") }
-func (p Paths) Config() string   { return p.join("etc", "infra-audit", "agent.json") }
-func (p Paths) Key() string      { return p.join("etc", "infra-audit", "agent.key") }
-func (p Paths) StateDir() string { return p.join("var", "lib", "infra-audit") }
-func (p Paths) State() string    { return p.join("var", "lib", "infra-audit", "state.json") }
-func (p Paths) Outbox() Outbox   { return Outbox{Dir: p.join("var", "lib", "infra-audit", "outbox")} }
-func (p Paths) LockFile() string { return p.join("var", "lib", "infra-audit", "lock") }
-func (p Paths) LibDir() string   { return p.join("usr", "local", "lib", "infra-audit") }
+func (p Paths) ConfDir() string  { return p.join("etc", "hostaudit") }
+func (p Paths) Config() string   { return p.join("etc", "hostaudit", "agent.json") }
+func (p Paths) Key() string      { return p.join("etc", "hostaudit", "agent.key") }
+func (p Paths) StateDir() string { return p.join("var", "lib", "hostaudit") }
+func (p Paths) State() string    { return p.join("var", "lib", "hostaudit", "state.json") }
+func (p Paths) Outbox() Outbox   { return Outbox{Dir: p.join("var", "lib", "hostaudit", "outbox")} }
+func (p Paths) LockFile() string { return p.join("var", "lib", "hostaudit", "lock") }
+func (p Paths) LibDir() string   { return p.join("usr", "local", "lib", "hostaudit") }
 func (p Paths) Binary() string {
-	return p.join("usr", "local", "lib", "infra-audit", "infra-audit-agent")
+	return p.join("usr", "local", "lib", "hostaudit", "hostaudit-agent")
 }
-func (p Paths) Link() string { return p.join("usr", "local", "sbin", "infra-audit-agent") }
+func (p Paths) Link() string { return p.join("usr", "local", "sbin", "hostaudit-agent") }
 func (p Paths) Unit(name string) string {
 	return p.join("etc", "systemd", "system", name)
 }

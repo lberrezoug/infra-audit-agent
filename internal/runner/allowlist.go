@@ -8,7 +8,7 @@ import (
 
 // DomainPattern matches a lowercase host name with at least two labels.
 // dnfTempDir is the private folder the agent makes for fresh dnf lists.
-var dnfTempDir = regexp.MustCompile(`^/tmp/infra-audit-dnf-[0-9]{1,20}$`)
+var dnfTempDir = regexp.MustCompile(`^/tmp/hostaudit-dnf-[0-9]{1,20}$`)
 
 var DomainPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$`)
 

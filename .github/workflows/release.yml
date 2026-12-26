@@ -34,8 +34,8 @@ jobs:
         run: |
           VERSION="${GITHUB_REF_NAME#v}" ./dev.sh build
           mkdir -p release
-          cp dist/agent-linux-amd64 release/infra-audit-agent-linux-amd64
-          (cd release && sha256sum infra-audit-agent-linux-amd64 > SHA256SUMS)
+          cp dist/agent-linux-amd64 release/hostaudit-agent-linux-amd64
+          (cd release && sha256sum hostaudit-agent-linux-amd64 > SHA256SUMS)
           cat release/SHA256SUMS
 
       # The signature of SHA256SUMS is committed afterwards by the maintainer, with a
@@ -45,5 +45,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "BERREZOUG Infrastructure Audit Agent ${GITHUB_REF_NAME#v}" \
-            --generate-notes release/infra-audit-agent-linux-amd64 release/SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "HostAudit Agent ${GITHUB_REF_NAME#v}" \
+            --generate-notes release/hostaudit-agent-linux-amd64 release/SHA256SUMS

@@ -75,9 +75,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		audit := func(a []string, o, e io.Writer) int {
 			return audit(a, o, e, auditEnv{Run: runner.New(runner.Allowlist()), FS: safefs.NewRoot("/"), Modules: collectors.Modules(), Probe: probe.NewLocal()})
 		}
-		env := remoteEnv{Audit: audit, Self: self, Fallback: "/root/infra-audit.json", TempDir: "/root", Client: upload.New, Getenv: os.Getenv,
+		env := remoteEnv{Audit: audit, Self: self, Fallback: "/root/hostaudit.json", TempDir: "/root", Client: upload.New, Getenv: os.Getenv,
 			Perm: hostPerm(), IsRoot: func() bool { return os.Geteuid() == 0 },
-			LogPath: "/root/infra-audit.log", LockPath: "/root/.infra-audit.lock"}
+			LogPath: "/root/hostaudit.log", LockPath: "/root/.hostaudit.lock"}
 		// In the background by default: a closed SSH session stops nothing.
 		if os.Getenv(detachedEnv) == "" && !hasFlag(args[1:], "foreground") {
 			env.Detach = detachSelf(self, args)

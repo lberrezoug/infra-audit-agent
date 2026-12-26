@@ -16,17 +16,17 @@ import (
 
 // Unit names and the fixed path of the installed binary.
 const (
-	ServiceName = "infra-audit-agent.service"
-	TimerName   = "infra-audit-agent.timer"
-	binaryPath  = "/usr/local/lib/infra-audit/infra-audit-agent"
+	ServiceName = "hostaudit-agent.service"
+	TimerName   = "hostaudit-agent.timer"
+	binaryPath  = "/usr/local/lib/hostaudit/hostaudit-agent"
 )
 
 // The service runs one pass of the agent ("tick") at low priority, with a
 // ceiling on memory, processor and duration. No private /tmp: the audit
 // looks at the real one.
 const serviceUnit = `[Unit]
-Description=BERREZOUG Infrastructure Audit Agent (read-only)
-Documentation=https://github.com/lberrezoug/infra-audit-agent
+Description=HostAudit Agent (read-only)
+Documentation=https://github.com/lberrezoug/hostaudit-agent
 After=network-online.target
 Wants=network-online.target
 
@@ -45,7 +45,7 @@ NoNewPrivileges=yes
 // The timer wakes the agent every 5 minutes; the agent itself decides
 // whether a heartbeat or an audit is due, so a new rhythm needs no change here.
 const timerUnit = `[Unit]
-Description=BERREZOUG Infrastructure Audit Agent timer
+Description=HostAudit Agent timer
 
 [Timer]
 OnBootSec=2min

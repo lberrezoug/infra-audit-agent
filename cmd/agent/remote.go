@@ -128,7 +128,7 @@ func remote(args []string, stdout, stderr io.Writer, env remoteEnv) int {
 		return installPermanent(stdout, stderr, env, *platform, enr, priv)
 	}
 
-	dir, err := os.MkdirTemp(env.TempDir, "infra-audit-")
+	dir, err := os.MkdirTemp(env.TempDir, "hostaudit-")
 	if err != nil {
 		fmt.Fprintf(stderr, "cannot create a temporary directory: %v\n", err)
 		return 1
@@ -282,7 +282,7 @@ func installPermanent(stdout, stderr io.Writer, env remoteEnv, platform string, 
 		fmt.Fprintln(stderr, err)
 	}
 	next := schedule.NextFull(now, st.LastFull, st.Frac)
-	fmt.Fprintf(stdout, "The agent stays installed. Next audit: %s (server time).\nTo remove it: infra-audit-agent uninstall\n", next.Format("2006-01-02 15:04"))
+	fmt.Fprintf(stdout, "The agent stays installed. Next audit: %s (server time).\nTo remove it: hostaudit-agent uninstall\n", next.Format("2006-01-02 15:04"))
 	return 0
 }
 

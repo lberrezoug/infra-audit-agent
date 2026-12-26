@@ -11,12 +11,12 @@ var forbiddenArg = regexp.MustCompile(`^(apply|--?update.*|--?set.*|--enable.*|-
 var dnfFolderOpt = regexp.MustCompile(`^--setopt=(system_cachedir|cachedir|logdir|persistdir)=\{\}$`)
 
 func TestDnfFolderOnlyInTheAgentTemp(t *testing.T) {
-	for _, bad := range []string{"/var/cache/dnf", "/tmp/infra-audit-dnf-1/../../etc", "/tmp/x", "-x"} {
+	for _, bad := range []string{"/var/cache/dnf", "/tmp/hostaudit-dnf-1/../../etc", "/tmp/x", "-x"} {
 		if dnfTempDir.MatchString(bad) {
 			t.Errorf("%q accepted", bad)
 		}
 	}
-	if !dnfTempDir.MatchString("/tmp/infra-audit-dnf-123456") {
+	if !dnfTempDir.MatchString("/tmp/hostaudit-dnf-123456") {
 		t.Fatal("agent folder refused")
 	}
 }
