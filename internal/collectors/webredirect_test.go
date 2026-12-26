@@ -222,8 +222,12 @@ func TestOnlyRegularSettingsAreRead(t *testing.T) {
 	}
 	m = goodNginx()
 	m["etc/php/8.4/fpm/conf.d/20-x.ini"] = &fstest.MapFile{Mode: fs.ModeNamedPipe | 0o644}
-	if got := asJSON(t, plainFacts(t, m, probe.Fake{})["php_ini"]); got != "[]" {
+	f := plainFacts(t, m, probe.Fake{})
+	if got := asJSON(t, []any{f["php_ini"], f["php_unread"], fact(f, "web_unread")}); got != `[[],true,"absent"]` {
 		t.Error(got)
+	}
+	if f = plainFacts(t, nginxWith("include /data/x;"), probe.Fake{}); f["web_unread"] != true || fact(f, "php_unread") != "absent" {
+		t.Error("the settings left out are not said")
 	}
 }
 

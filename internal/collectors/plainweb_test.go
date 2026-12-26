@@ -205,12 +205,12 @@ func TestCertificateRenewal(t *testing.T) {
 		for k, v := range c.add {
 			m[k] = v
 		}
-		if auto, ok := renewals(m).of(site); auto != c.auto || ok != c.ok {
+		if auto, ok, ours := renewals(m).of(site); auto != c.auto || ok != c.ok || !ours {
 			t.Errorf("%s: %v %v", name, auto, ok)
 		}
 	}
 	bought := webSite{domain: "b.example.test", cert: "/etc/ssl/b.pem"}
-	if _, ok := renewals(fstest.MapFS{"etc/letsencrypt/renewal/a.conf": text("")}).of(bought); ok {
+	if _, ok, ours := renewals(fstest.MapFS{"etc/letsencrypt/renewal/a.conf": text("")}).of(bought); ok || ours {
 		t.Error("nobody knows who renews a certificate that was bought")
 	}
 }

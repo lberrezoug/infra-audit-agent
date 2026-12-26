@@ -43,8 +43,10 @@ func plainWeb(ctx context.Context, d collect.Deps, now time.Time) (map[string]an
 			at := firstNonEmpty(m.addr, "127.0.0.1")
 			c := certificate(ctx, d, at, m.domain, now)
 			s["certificate"] = c
-			if auto, ok := renew.of(m); ok {
+			if auto, sure, ours := renew.of(m); sure {
 				s["cert_auto"] = auto
+			} else if ours {
+				s["cert_auto"] = nil // a free certificate, and nothing certain
 			}
 			if _, failed := c["error"]; !failed {
 				if old, err := d.Probe.OldTLS(ctx, at, m.domain); err == nil {
@@ -62,6 +64,13 @@ func plainWeb(ctx context.Context, d collect.Deps, now time.Time) (map[string]an
 			sort.Strings(list)
 			f[key] = toAny(slices.Compact(list))
 		}
+	}
+	// Said when it happens: what was not read is then missing from the lists above.
+	if w.unread {
+		f["web_unread"] = true
+	}
+	if !phpRead {
+		f["php_unread"] = true
 	}
 	var notes []string
 	if w.partial {
@@ -137,26 +146,26 @@ func renewals(fsys fs.FS) renewal {
 	return r
 }
 
-// of tells whether the certificate of a site is renewed by itself; ok is false
-// when that cannot be said, as for a certificate that was bought.
-func (r renewal) of(m webSite) (auto, ok bool) {
+// of tells whether the certificate of a site is renewed by itself, and whether
+// that is certain; ours is false for one that certbot and acme.sh did not make.
+func (r renewal) of(m webSite) (auto, sure, ours bool) {
 	if c := liveCert.FindStringSubmatch(m.cert); c != nil {
 		b, err := safefs.ReadFile(r.fsys, "etc/letsencrypt/renewal/"+c[1]+".conf", 1<<20)
 		if errors.Is(err, fs.ErrNotExist) {
-			return false, true // certbot no longer knows it
+			return false, true, true // certbot no longer knows it
 		}
 		if err != nil {
-			return false, false
+			return false, false, true
 		}
 		if byHand.Match(b) && !byHook.Match(b) {
-			return false, true
+			return false, true, true
 		}
-		return r.certbot, r.certbot || r.certbotSure
+		return r.certbot, r.certbot || r.certbotSure, true
 	}
 	if r.acmeFound && (safefs.IsRealDir(r.fsys, "root/.acme.sh/"+m.domain) || safefs.IsRealDir(r.fsys, "root/.acme.sh/"+m.domain+"_ecc")) {
-		return r.acme, r.acme || r.acmeSure
+		return r.acme, r.acme || r.acmeSure, true
 	}
-	return false, false
+	return false, false, false
 }
 
 // ownIP is the main address of this server: sites are looked at through it, as
