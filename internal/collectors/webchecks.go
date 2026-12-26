@@ -184,12 +184,14 @@ func servesTooMuch(body []block) bool {
 
 // restricted tells whether a block of nginx is closed to visitors.
 func restricted(body []block, outer bool) bool {
-	rules, closed := false, false
+	rules, closed, settled := false, false, false
 	for _, d := range body {
 		switch d.name {
 		case "allow", "deny":
 			rules = true
-			closed = closed || (d.name == "deny" && len(d.args) == 1 && d.args[0] == "all")
+			if !settled && len(d.args) == 1 && d.args[0] == "all" { // the first rule that matches wins
+				closed, settled = d.name == "deny", true
+			}
 		case "internal":
 			return true
 		case "auth_basic", "auth_request":
@@ -263,18 +265,17 @@ func (w *webConf) nginxFacts(ctx context.Context, f map[string]any) {
 	}
 	if !w.unread {
 		// Defaults of the documentation: 1 process, "gzip off", "server_tokens on", 1 MB.
-		f["nginx_worker_processes"], f["nginx_gzip"], n["version_shown"], n["max_body_mb"] = "1", false, true, 1
+		f["nginx_worker_processes"], f["nginx_gzip"] = "1", false
 		if v, ok := setting(w.nginx, "worker_processes"); ok {
 			f["nginx_worker_processes"] = v[0]
 		}
 		if v, ok := setting(http, "gzip"); ok {
 			f["nginx_gzip"] = v[0] == "on"
 		}
-		if v, ok := setting(http, "server_tokens"); ok {
-			n["version_shown"] = v[0] == "on"
-		}
-		if v, ok := setting(http, "client_max_body_size"); ok {
-			delete(n, "max_body_mb")
+		shown := func(v string) bool { return v != "off" && v != "" } // "build" and a text show it too
+		n["version_shown"] = slices.ContainsFunc(everywhere(w.nginx, http, "server_tokens", "on"), shown)
+		// Sites with limits of their own: no single value stands for the server.
+		if v := everywhere(w.nginx, http, "client_max_body_size", "1m"); len(v) == 1 {
 			if v[0] == "0" {
 				n["max_body_mb"] = 0 // no limit
 			} else if mb, ok := parseMemoryLimit(v[0]); ok && mb >= 0 {
@@ -287,10 +288,43 @@ func (w *webConf) nginxFacts(ctx context.Context, f map[string]any) {
 			n["worker_connections"] = c
 		}
 	}
-	if c, ok := looseFiles(ctx, w.fsys, "etc/nginx"); ok || c > 0 {
+	if c, ok := looseFiles(ctx, w.fsys, w.nginxRead, "etc/nginx"); ok || c > 0 {
 		n["writable_files"] = c
 	}
 	f["nginx"] = n
+}
+
+// everywhere lists the values a directive takes in the sites and their
+// locations, each one once; def is its default.
+func everywhere(all, http []block, name, def string) []string {
+	var out []string
+	add := func(v string) {
+		if !slices.Contains(out, v) {
+			out = append(out, v)
+		}
+	}
+	var inside func(bs []block)
+	inside = func(bs []block) {
+		for _, b := range bs {
+			if v, ok := setting(b.body, name); ok {
+				add(v[0])
+			}
+			inside(b.body)
+		}
+	}
+	servers := serversOf(all, nil)
+	if len(servers) == 0 {
+		servers = []block{{body: http}}
+	}
+	for _, s := range servers {
+		if v, ok := setting(s.body, name); ok {
+			add(v[0])
+		} else {
+			add(def)
+		}
+		inside(s.body)
+	}
+	return out
 }
 
 // apacheFolder looks at the folder of a site: list of files, .htaccess, width.
@@ -375,40 +409,140 @@ func directories(common, vhost []block, dir string) []block {
 	return out
 }
 
-// denies tells whether the access rules of a section keep visitors out.
-func denies(body []block) bool {
+// access is what the rules of a section of Apache say of visitors.
+type access int
+
+const (
+	accessNone    access = iota // no rule
+	accessOpen                  // anyone
+	accessClosed                // some only
+	accessUnclear               // depends on each request
+)
+
+// accessOf reads the access rules of a section: "Require" lines, of which one
+// is enough (mod_authz_core), or the older "Order", "Allow" and "Deny".
+func accessOf(body []block) access {
+	now := requires(body, false)
+	order, allow, deny, anyWay := "", false, false, false
 	for _, d := range body {
-		if strings.HasPrefix(d.name, "<require") && denies(d.body) {
-			return true
-		}
 		if len(d.args) == 0 {
 			continue
 		}
+		all := strings.EqualFold(d.args[len(d.args)-1], "all")
 		switch d.name {
-		case "require":
-			if len(d.args) < 2 || !strings.EqualFold(d.args[0], "all") || !strings.EqualFold(d.args[1], "granted") {
-				return true
-			}
+		case "order":
+			order = strings.ToLower(strings.Join(d.args, ""))
+		case "allow":
+			allow = allow || all
 		case "deny":
-			if strings.EqualFold(d.args[len(d.args)-1], "all") {
-				return true
-			}
+			deny = deny || all
+		case "satisfy":
+			anyWay = strings.EqualFold(d.args[0], "any")
 		}
 	}
-	return false
+	old := accessNone
+	switch {
+	case order == "allow,deny":
+		old = accessClosed
+		if allow && !deny {
+			old = accessOpen
+		}
+	case allow:
+		old = accessOpen
+	case deny:
+		old = accessClosed
+	}
+	switch {
+	case old == accessNone:
+		return now
+	case now == accessNone:
+		return old
+	case old == now:
+		return now
+	case anyWay: // one of the two is enough
+		if old == accessOpen || now == accessOpen {
+			return accessOpen
+		}
+		return accessUnclear
+	case old == accessClosed || now == accessClosed: // both are needed
+		return accessClosed
+	}
+	return accessUnclear
 }
 
-// apacheStatus tells whether Apache shows its status page to anyone (mod_status).
-func apacheStatus(bs []block, closed bool) bool {
-	for _, b := range bs {
-		if b.name == "sethandler" && len(b.args) == 1 && strings.EqualFold(b.args[0], "server-status") && !closed {
-			return true
+// requires adds up the "Require" lines of a section: all of them are needed
+// when all is true, one is enough otherwise. A refusal ("Require not") opens
+// nothing and, among others, keeps out only those it names.
+func requires(body []block, all bool) access {
+	seen := map[access]bool{}
+	for _, d := range body {
+		v := accessNone
+		switch d.name {
+		case "<requireall":
+			v = requires(d.body, true)
+		case "<requireany":
+			v = requires(d.body, false)
+		case "<requirenone":
+			continue
+		case "require":
+			if len(d.args) == 0 {
+				continue
+			}
+			switch strings.ToLower(d.args[0]) {
+			case "not":
+				if all {
+					continue
+				}
+				v = accessClosed
+			case "all":
+				v = accessClosed
+				if len(d.args) > 1 && strings.EqualFold(d.args[1], "granted") {
+					v = accessOpen
+				}
+			case "method":
+				v = accessOpen
+			case "env", "expr":
+				v = accessUnclear
+			default:
+				v = accessClosed
+			}
 		}
-		if b.body != nil && apacheStatus(b.body, closed || (b.name != "<virtualhost" && denies(b.body))) {
-			return true
+		seen[v] = true
+	}
+	strong, weak := accessOpen, accessClosed
+	if all {
+		strong, weak = accessClosed, accessOpen
+	}
+	for _, v := range []access{strong, accessUnclear, weak} {
+		if seen[v] {
+			return v
 		}
 	}
-	return false
+	return accessNone
+}
+
+// apacheStatus tells who can see the status page of Apache (mod_status);
+// accessNone when no one can or there is none. from is the access of the
+// section around.
+func apacheStatus(bs []block, from access) access {
+	worst := accessNone
+	for _, b := range bs {
+		v := accessNone
+		if b.name == "sethandler" && len(b.args) == 1 && strings.EqualFold(b.args[0], "server-status") {
+			v = from
+		}
+		if b.body != nil {
+			inner := from
+			if own := accessOf(b.body); own != accessNone && b.name != "<virtualhost" {
+				inner = own
+			}
+			v = apacheStatus(b.body, inner)
+		}
+		if v == accessOpen || (v == accessUnclear && worst == accessNone) {
+			worst = v
+		}
+	}
+	return worst
 }
 
 // apacheFacts are the settings of Apache itself; those left out are unknown.
@@ -420,13 +554,16 @@ func (w *webConf) apacheFacts(ctx context.Context, f map[string]any) {
 	if a == nil {
 		a = map[string]any{}
 	}
-	open := loads(w.apache, "status_module") && apacheStatus(w.apache, false)
-	if open || !w.unread {
-		a["status_open"] = open
+	status := accessNone
+	if loads(w.apache, "status_module") {
+		status = apacheStatus(w.apache, accessOpen)
+	}
+	if status == accessOpen || (status == accessNone && !w.unread) {
+		a["status_open"] = status == accessOpen
 	}
 	if !w.unread {
 		// Defaults of the documentation: "ServerTokens Full", "TraceEnable on".
-		a["version_shown"], a["trace"], a["root_denied"] = true, true, false
+		a["version_shown"], a["trace"] = true, true
 		if v, ok := setting(w.apache, "servertokens"); ok {
 			t := strings.ToLower(v[0])
 			a["version_shown"] = t != "prod" && t != "productonly"
@@ -434,20 +571,23 @@ func (w *webConf) apacheFacts(ctx context.Context, f map[string]any) {
 		if v, ok := setting(w.apache, "traceenable"); ok {
 			a["trace"] = !strings.EqualFold(v[0], "off")
 		}
+		root := accessOpen
 		for _, d := range directories(w.apache, nil, "/") {
-			if denies(d.body) {
-				a["root_denied"] = true
+			if v := accessOf(d.body); v != accessNone { // the last section replaces the others
+				root = v
 			}
 		}
-	}
-	total, sure := 0, true
-	for _, c := range apacheMains {
-		if _, err := fs.Stat(w.fsys, c.main); err == nil {
-			n, ok := looseFiles(ctx, w.fsys, c.root)
-			total, sure = total+n, sure && ok
+		if root != accessUnclear {
+			a["root_denied"] = root == accessClosed
 		}
 	}
-	if sure || total > 0 {
+	var roots []string
+	for _, c := range apacheMains {
+		if _, err := fs.Stat(w.fsys, c.main); err == nil {
+			roots = append(roots, c.root)
+		}
+	}
+	if total, sure := looseFiles(ctx, w.fsys, w.apacheRead, roots...); sure || total > 0 {
 		a["writable_files"] = total
 	}
 	f["apache"] = a
@@ -455,15 +595,16 @@ func (w *webConf) apacheFacts(ctx context.Context, f map[string]any) {
 
 const maxConfFiles = 20000
 
-// looseFiles counts the settings another account than root can change; ok is
-// false when some could not be looked at.
-func looseFiles(ctx context.Context, fsys fs.FS, dir string) (n int, ok bool) {
-	root, err := safefs.Resolve(fsys, dir)
-	if err != nil {
-		return 0, false
-	}
-	failed := false
-	look := func(info fs.FileInfo) {
+// looseFiles counts the settings another account than root can change: all the
+// folders hold, and the files read elsewhere. ok is false when some could not
+// be looked at.
+func looseFiles(ctx context.Context, fsys fs.FS, read []string, dirs ...string) (n int, ok bool) {
+	ok = true
+	look := func(info fs.FileInfo, err error) {
+		if err != nil {
+			ok = false
+			return
+		}
 		uid, gid := uint32(0), uint32(0)
 		if st, ok := info.Sys().(*syscall.Stat_t); ok {
 			uid, gid = st.Uid, st.Gid
@@ -472,19 +613,33 @@ func looseFiles(ctx context.Context, fsys fs.FS, dir string) (n int, ok bool) {
 			n++
 		}
 	}
-	info, err := fs.Lstat(fsys, root)
-	if err != nil {
-		return 0, false
-	}
-	look(info)
-	res, err := safefs.Walk(ctx, fsys, root, maxConfFiles, func(_ string, e fs.DirEntry) error {
-		info, err := e.Info()
+	var roots []string
+	for _, dir := range dirs {
+		root, err := safefs.Resolve(fsys, dir)
 		if err != nil {
-			failed = true
-			return nil
+			ok = false
+			continue
 		}
-		look(info)
-		return nil
-	})
-	return n, err == nil && !failed && res.Unreadable == 0
+		roots = append(roots, root)
+		look(fs.Lstat(fsys, root))
+		res, err := safefs.Walk(ctx, fsys, root, maxConfFiles, func(_ string, e fs.DirEntry) error {
+			look(e.Info())
+			return nil
+		})
+		ok = ok && err == nil && res.Unreadable == 0
+	}
+	seen := map[string]bool{}
+	for _, name := range read {
+		real, err := safefs.Resolve(fsys, name)
+		if err != nil {
+			ok = false
+			continue
+		}
+		if seen[real] || slices.ContainsFunc(roots, func(r string) bool { return strings.HasPrefix(real, r+"/") }) {
+			continue
+		}
+		seen[real] = true
+		look(fs.Lstat(fsys, real))
+	}
+	return n, ok
 }

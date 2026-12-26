@@ -26,6 +26,7 @@ const (
 	maxWebTotal = 16 << 20 // all files
 	maxWebFiles = 2000
 	maxWebSites = 500
+	maxWebWords = 500_000 // words kept once the includes are expanded
 	webDepth    = 8
 )
 
@@ -35,6 +36,7 @@ type webSite struct {
 	ssl      bool
 	plain    bool // answers over HTTP
 	redirect bool // and sends to HTTPS
+	unsure   bool // or may do so: a condition could not be judged
 	addr     string
 	server   string
 	cert     string // file of its certificate
@@ -50,6 +52,7 @@ func (s *webSite) absorb(o webSite) {
 	s.fastcgi = firstNonEmpty(s.fastcgi, o.fastcgi)
 	s.modPHP = s.modPHP || o.modPHP
 	s.proxied = s.proxied || o.proxied
+	s.unsure = s.unsure || o.unsure
 	s.ports = append(s.ports[:len(s.ports):len(s.ports)], o.ports...)
 }
 
@@ -65,6 +68,36 @@ type webConf struct {
 	wide    []string      // sites that serve a whole branch of the system
 	nginx   []block       // settings of nginx, includes expanded (nil: not read)
 	apache  []block       // settings of Apache, the same way
+
+	words      int             // kept so far
+	open       map[string]bool // files being read, from the main one down
+	nginxRead  []string        // files that were read
+	apacheRead []string
+	modules    map[string]bool // that Apache loads, without "mod_" and "_module"
+	defined    map[string]bool // names set by "Define"
+	muted      int             // inside a section of Apache that does not apply
+}
+
+// spend counts words against the budget; false when it is used up.
+func (w *webConf) spend(n int) bool {
+	if w.words += n; w.words > maxWebWords {
+		w.miss()
+		return false
+	}
+	return true
+}
+
+// enter notes that a file is being read; false for one that includes itself.
+func (w *webConf) enter(name string, depth int) bool {
+	if depth > webDepth || w.open[name] || w.words > maxWebWords {
+		w.miss()
+		return false
+	}
+	if w.open == nil {
+		w.open = map[string]bool{}
+	}
+	w.open[name] = true
+	return true
 }
 
 // miss notes settings that could not be read.
@@ -95,26 +128,36 @@ func (w *webConf) read(name string) string {
 		w.miss()
 		return ""
 	}
-	info, err := fs.Stat(w.fsys, name)
-	if err != nil || !info.Mode().IsRegular() {
-		w.miss()
-		return ""
-	}
-	f, err := w.fsys.Open(name)
+	b, err := readSettings(w.fsys, name, min(maxWebConf, w.left))
 	if err != nil {
-		w.miss()
-		return ""
-	}
-	defer f.Close()
-	limit := min(int64(maxWebConf), w.left)
-	b, err := io.ReadAll(io.LimitReader(f, limit+1))
-	if err != nil || int64(len(b)) > limit {
 		w.miss()
 		return ""
 	}
 	w.files++
 	w.left -= int64(len(b))
 	return string(b)
+}
+
+// readSettings reads a regular file of at most limit bytes. Links are followed:
+// packages make them in /etc, which only root can write.
+func readSettings(fsys fs.FS, name string, limit int64) ([]byte, error) {
+	info, err := fs.Stat(fsys, name)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, safefs.ErrUnsafe
+	}
+	f, err := fsys.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err == nil && int64(len(b)) > limit {
+		err = safefs.ErrTooLarge
+	}
+	return b, err
 }
 
 // confRoots hold the settings of a web server and what packages add to them.
@@ -194,10 +237,11 @@ func nginxTokens(s string) []string {
 
 // nginxFile reads a file and what it includes, inside etc/nginx.
 func (w *webConf) nginxFile(name string, depth int) []block {
-	if depth > webDepth {
-		w.miss()
+	if !w.enter(name, depth) {
 		return nil
 	}
+	defer delete(w.open, name)
+	w.nginxRead = append(w.nginxRead, name)
 	tokens := nginxTokens(w.read(name))
 	pos := 0
 	return w.nginxBlocks(tokens, &pos, depth, 0)
@@ -210,6 +254,10 @@ func (w *webConf) nginxBlocks(t []string, pos *int, depth, braces int) []block {
 	for *pos < len(t) {
 		tok := t[*pos]
 		*pos++
+		if !w.spend(1) {
+			*pos = len(t)
+			return out
+		}
 		switch tok {
 		case ";":
 			if len(words) == 2 && words[0] == "include" {
@@ -246,7 +294,7 @@ func (w *webConf) nginxBlocks(t []string, pos *int, depth, braces int) []block {
 }
 
 // inherited are the settings of "http" a site takes when it sets none.
-var inherited = []string{"root", "autoindex", "ssl_certificate"}
+var inherited = []string{"root", "autoindex", "ssl_certificate", "ssl", "server_tokens", "client_max_body_size"}
 
 // serversOf lists the sites, with what they take from "http".
 func serversOf(bs []block, from map[string]block) []block {
@@ -294,15 +342,18 @@ var (
 	toHTTPS = regexp.MustCompile(`(?i)^https://`)
 	// Patterns of "rewrite" and "RewriteRule" that match every page.
 	everyPage = regexp.MustCompile(`^(\^|\^?/?\??\(?\.\*\)?\$?)$`)
-	// Conditions on how the visitor came, not on the page asked for.
-	bySchemeOrName = regexp.MustCompile(`^\(?\$(scheme|https|host|http_host|server_port|ssl_protocol|http_x_forwarded_proto)$`)
 )
 
 func (w *webConf) nginxSites() []webSite {
 	var out []webSite
 	ups := upstreams(w.nginx)
-	for _, srv := range serversOf(w.nginx, nil) {
+	servers := serversOf(w.nginx, nil)
+	secure := secureListens(servers)
+	for _, srv := range servers {
 		var names []string
+		var ifs []block
+		on, _ := setting(srv.body, "ssl") // until nginx 1.25: "ssl on"
+		always := len(on) > 0 && on[0] == "on"
 		s := webSite{server: "nginx"}
 		listens := false
 		var roots []string
@@ -315,7 +366,7 @@ func (w *webConf) nginxSites() []webSite {
 				if len(d.args) == 0 {
 					continue
 				}
-				if hasWord(d.args[1:], "ssl") || hasWord(d.args[1:], "quic") || portOf(d.args[0]) == "443" {
+				if always || secure[listenID(d.args[0])] {
 					s.ssl = true
 				} else {
 					s.plain = true
@@ -325,22 +376,22 @@ func (w *webConf) nginxSites() []webSite {
 				if len(d.args) == 1 {
 					roots = append(roots, d.args[0])
 				}
-			case "return":
-				s.redirect = s.redirect || redirects(d.args)
-			case "rewrite":
-				s.redirect = s.redirect || (len(d.args) > 1 && everyPage.MatchString(d.args[0]) && toHTTPS.MatchString(d.args[1]))
+			case "return", "rewrite":
+				s.redirect = s.redirect || sendsAll(d)
 			case "location":
 				roots = append(roots, rootsIn(d.body)...)
 				// "location / { return 301 https://... }" covers the whole site.
 				if len(d.args) == 1 && d.args[0] == "/" {
 					for _, l := range d.body {
-						s.redirect = s.redirect || (l.name == "return" && redirects(l.args))
+						s.redirect = s.redirect || sendsAll(l)
+						if l.name == "if" && slices.ContainsFunc(l.body, sendsAll) {
+							ifs = append(ifs, l)
+						}
 					}
 				}
 			case "if":
-				// "if ($scheme = http)" or, as certbot writes it, "if ($host = name)".
-				for _, l := range d.body {
-					s.redirect = s.redirect || (l.name == "return" && redirects(l.args) && len(d.args) > 0 && bySchemeOrName.MatchString(strings.TrimSuffix(d.args[0], ")")))
+				if slices.ContainsFunc(d.body, sendsAll) {
+					ifs = append(ifs, d)
 				}
 			}
 		}
@@ -360,7 +411,9 @@ func (w *webConf) nginxSites() []webSite {
 		for _, dir := range roots {
 			w.folder(dir, names)
 		}
-		out = append(out, named(s, names)...)
+		out = append(out, s.byName(names, func(host string) (bool, bool) {
+			return anyOf(ifs, func(b block) (bool, bool) { return nginxIf(b.args, host) })
+		})...)
 	}
 	return out
 }
@@ -378,8 +431,15 @@ func rootsIn(body []block) []string {
 	return out
 }
 
+// redirects reads "return [code] address": the other codes send a text.
 func redirects(args []string) bool {
-	return len(args) > 0 && toHTTPS.MatchString(args[len(args)-1])
+	switch len(args) {
+	case 1:
+		return toHTTPS.MatchString(args[0])
+	case 2:
+		return slices.Contains([]string{"301", "302", "303", "307", "308"}, args[0]) && toHTTPS.MatchString(args[1])
+	}
+	return false
 }
 
 func hasWord(list []string, w string) bool {
@@ -458,12 +518,13 @@ var apacheSpace = regexp.MustCompile(`"[^"]*"|\S+`)
 var apacheMains = []struct{ root, main string }{{"etc/apache2", "etc/apache2/apache2.conf"}, {"etc/httpd", "etc/httpd/conf/httpd.conf"}}
 
 // apacheFile reads one file and what it includes. A section is a block whose
-// name starts with "<"; conditions such as <IfModule> are read as if they held.
+// name starts with "<"; the content of <IfModule> and the like stands in its place.
 func (w *webConf) apacheFile(root, name string, depth int) []block {
-	if depth > webDepth {
-		w.miss()
+	if !w.enter(name, depth) {
 		return nil
 	}
+	defer delete(w.open, name)
+	w.apacheRead = append(w.apacheRead, name)
 	lines := strings.Split(strings.ReplaceAll(w.read(name), "\\\n", " "), "\n")
 	pos := 0
 	return w.apacheBlocks(root, lines, &pos, depth, 0)
@@ -479,6 +540,10 @@ func (w *webConf) apacheBlocks(root string, lines []string, pos *int, depth, nes
 			continue
 		}
 		f := apacheSpace.FindAllString(l, -1)
+		if !w.spend(len(f)) {
+			*pos = len(lines)
+			return out
+		}
 		key := strings.ToLower(f[0])
 		section := key[0] == '<'
 		args := []string{}
@@ -502,12 +567,20 @@ func (w *webConf) apacheBlocks(root string, lines []string, pos *int, depth, nes
 				*pos = len(lines)
 				return out
 			}
+			name := strings.TrimRight(key, ">")
+			applies, atStart := w.applies(name, args)
+			if !applies {
+				w.muted++
+			}
 			body := w.apacheBlocks(root, lines, pos, depth, nested+1)
-			if strings.HasPrefix(key, "<if") {
+			if !applies {
+				w.muted--
+			} else if atStart {
 				out = append(out, body...)
 			} else {
-				out = append(out, block{name: strings.TrimRight(key, ">"), args: args, body: body})
+				out = append(out, block{name: name, args: args, body: body})
 			}
+		case w.muted > 0:
 		case (key == "include" || key == "includeoptional") && len(args) == 1:
 			for _, inc := range w.include(root, args[0]) {
 				files := []string{inc}
@@ -519,10 +592,57 @@ func (w *webConf) apacheBlocks(root string, lines []string, pos *int, depth, nes
 				}
 			}
 		default:
+			if len(args) > 0 && key == "loadmodule" {
+				w.modules = with(w.modules, moduleName(args[0]))
+			}
+			if len(args) > 0 && key == "define" {
+				w.defined = with(w.defined, args[0])
+			}
 			out = append(out, block{name: key, args: args})
 		}
 	}
 	return out
+}
+
+func with(m map[string]bool, name string) map[string]bool {
+	if m == nil {
+		m = map[string]bool{}
+	}
+	m[name] = true
+	return m
+}
+
+// moduleName writes "mod_ssl.c" and "ssl_module" one way.
+func moduleName(s string) string {
+	return strings.TrimSuffix(strings.TrimPrefix(strings.TrimSuffix(s, ".c"), "mod_"), "_module")
+}
+
+// builtIn are the modules that distributions compile into Apache.
+var builtIn = []string{"core", "so", "http", "log_config", "logio", "unixd", "version", "watchdog"}
+
+// applies tells whether the content of a section counts, and whether Apache
+// settles it when it starts (core.html, "ifmodule", "ifdefine", "if"; mod_version).
+// "<IfModule x>" is taken as true: the module may be compiled in.
+func (w *webConf) applies(section string, args []string) (yes, atStart bool) {
+	first, not := "", false
+	if len(args) > 0 {
+		first, not = strings.CutPrefix(args[0], "!")
+	}
+	switch section {
+	case "<ifmodule":
+		m := moduleName(first)
+		return !not || (!w.modules[m] && !slices.Contains(builtIn, m)), true
+	case "<ifdefine":
+		if !w.defined[first] && !not && w.muted == 0 {
+			w.miss() // it may be set on the command line of Apache
+		}
+		return w.defined[first] != not, true
+	case "<ifversion":
+		return not || !strings.HasPrefix(first, "<"), true // "< 2.4": of the past
+	case "<if", "<elseif", "<else":
+		w.partial = w.partial || w.muted == 0 // depends on each request
+	}
+	return true, false
 }
 
 // apacheSites lists the sites of Apache.
@@ -530,6 +650,10 @@ func (w *webConf) apacheSites() []webSite {
 	var out []webSite
 	common := webSite{}
 	common.madeBy(w.apache)
+	engine, _ := setting(w.apache, "sslengine")
+	if v, ok := setting(w.apache, "sslcertificatefile"); ok {
+		common.cert = v[0]
+	}
 	for _, b := range w.apache {
 		if b.name == "documentroot" && len(b.args) == 1 {
 			w.folder(b.args[0], nil) // the main site
@@ -538,10 +662,11 @@ func (w *webConf) apacheSites() []webSite {
 		if b.name != "<virtualhost" {
 			continue
 		}
-		s := webSite{server: "apache"}
+		s := webSite{server: "apache", cert: common.cert}
+		https := false
 		for _, a := range b.args {
 			if portOf(a) == "443" {
-				s.ssl = true
+				https = true
 			} else {
 				s.plain = true
 			}
@@ -549,6 +674,9 @@ func (w *webConf) apacheSites() []webSite {
 		}
 		var names []string
 		dir := ""
+		tls := engine
+		var conds [][]string
+		var rules [][][]string // conditions of each rule that sends to HTTPS
 		// part is true inside a section that covers a part of the site, such as <Directory>.
 		var walk func(bs []block, part bool)
 		walk = func(bs []block, part bool) {
@@ -571,9 +699,7 @@ func (w *webConf) apacheSites() []webSite {
 						names = append(names, n)
 					}
 				case "sslengine":
-					if strings.EqualFold(d.args[0], "on") {
-						s.ssl, s.plain = true, false
-					}
+					tls = d.args
 				case "sslcertificatefile":
 					s.cert = d.args[0]
 				case "redirect", "redirectpermanent":
@@ -581,14 +707,29 @@ func (w *webConf) apacheSites() []webSite {
 					if !part && len(d.args) >= 2 && d.args[len(d.args)-2] == "/" {
 						s.redirect = s.redirect || toHTTPS.MatchString(last)
 					}
-				case "rewriterule":
-					if !part && len(d.args) >= 2 {
-						s.redirect = s.redirect || everyPage.MatchString(d.args[0]) && toHTTPS.MatchString(d.args[1])
+				case "rewritecond":
+					conds = append(conds, d.args)
+				case "rewriterule": // the conditions before it are for it alone
+					if !part && len(d.args) >= 2 && everyPage.MatchString(d.args[0]) && toHTTPS.MatchString(d.args[1]) {
+						rules = append(rules, conds)
 					}
+					conds = nil
 				}
 			}
 		}
 		walk(b.body, false)
+		if v, ok := setting(b.body, "rewriteengine"); !ok || !strings.EqualFold(v[0], "on") {
+			rules = nil // off unless the site turns it on
+		}
+		// Port 443 with a certificate is enough: "Listen 443" stands for "Listen 443 https".
+		switch {
+		case len(tls) > 0 && strings.EqualFold(tls[0], "on"):
+			s.ssl, s.plain = true, false
+		case https && s.cert != "" && len(tls) == 0:
+			s.ssl = true
+		case https:
+			s.plain = true
+		}
 		s.madeBy(b.body)
 		if !s.proxied {
 			s.fastcgi, s.modPHP = firstNonEmpty(s.fastcgi, common.fastcgi), common.modPHP
@@ -597,7 +738,9 @@ func (w *webConf) apacheSites() []webSite {
 			w.folder(dir, names)
 			w.apacheFolder(dir, names, b.body)
 		}
-		out = append(out, named(s, names)...)
+		out = append(out, s.byName(names, func(host string) (bool, bool) {
+			return anyOf(rules, func(c [][]string) (bool, bool) { return rewriteConds(c, host) })
+		})...)
 	}
 	return out
 }
@@ -614,6 +757,9 @@ func (w *webConf) all() []webSite {
 	}
 	for _, c := range apacheMains {
 		if _, err := fs.Stat(w.fsys, c.main); err == nil {
+			if w.apache == nil {
+				w.apache = []block{} // read, even when nothing is set
+			}
 			w.apache = append(w.apache, w.apacheFile(c.root, c.main, 0)...)
 		}
 	}

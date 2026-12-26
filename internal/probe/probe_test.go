@@ -131,6 +131,16 @@ func TestOldTLS(t *testing.T) {
 		}
 		srv.Close()
 	}
+	// An alert about something else than the version refuses nothing.
+	srv := httptest.NewUnstartedServer(http.NotFoundHandler())
+	srv.Config.ErrorLog = log.New(io.Discard, "", 0)
+	srv.TLS = &tls.Config{MinVersion: tls.VersionTLS10, GetConfigForClient: func(*tls.ClientHelloInfo) (*tls.Config, error) { return nil, errors.New("unknown name") }} // #nosec G402 -- test server
+	srv.StartTLS()
+	defer srv.Close()
+	_, other, _ := net.SplitHostPort(srv.Listener.Addr().String())
+	if old, err := (&Local{Port: other, Timeout: 5 * time.Second}).OldTLS(context.Background(), "127.0.0.1", "a.example.test"); err == nil {
+		t.Errorf("another alert was taken for a refusal: %v", old)
+	}
 	ln, _ := net.Listen("tcp", "127.0.0.1:0")
 	_, port, _ := net.SplitHostPort(ln.Addr().String())
 	_ = ln.Close()

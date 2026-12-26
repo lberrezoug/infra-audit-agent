@@ -163,10 +163,21 @@ func (l *Local) OldTLS(ctx context.Context, addr, host string) (bool, error) {
 		return true, nil
 	}
 	var op *net.OpError
-	if errors.As(err, &op) && op.Op == "remote error" { // a TLS alert: refused
+	if errors.As(err, &op) && op.Op == "remote error" && refusesVersion(op.Err) {
 		return false, nil
 	}
 	return false, err
+}
+
+// refusesVersion tells the alerts that refuse a version (RFC 8446, section 6.2)
+// from those about something else, such as an unknown name. crypto/tls does not
+// export the type of its alerts, only their text.
+func refusesVersion(alert error) bool {
+	switch alert.Error() {
+	case "tls: protocol version not supported", "tls: handshake failure", "tls: insufficient security level":
+		return true
+	}
+	return false
 }
 
 // MaxBody is the most a Get reads of a response body.

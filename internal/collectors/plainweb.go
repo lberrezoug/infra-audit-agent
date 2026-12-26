@@ -30,7 +30,10 @@ func plainWeb(ctx context.Context, d collect.Deps, now time.Time) (map[string]an
 	}
 	sites := []any{}
 	for _, m := range merged {
-		s := map[string]any{"domain": m.domain, "hosting": "physical", "server": m.server, "ssl": m.ssl, "https_redirect": m.ssl && m.redirect, "proxied": m.proxied}
+		s := map[string]any{"domain": m.domain, "hosting": "physical", "server": m.server, "ssl": m.ssl, "proxied": m.proxied}
+		if m.redirect || !m.ssl || !(m.unsure || w.unread) {
+			s["https_redirect"] = m.ssl && m.redirect
+		}
 		if len(m.ports) > 0 {
 			slices.Sort(m.ports)
 			s["backend_ports"] = toAny(slices.Compact(m.ports))

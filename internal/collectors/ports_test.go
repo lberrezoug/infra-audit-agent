@@ -69,3 +69,22 @@ func TestPortOwners(t *testing.T) {
 		t.Error("an unreadable /proc must be said")
 	}
 }
+
+func TestLargeProcFilesAreNotLoaded(t *testing.T) {
+	m := fstest.MapFS{"proc/net/tcp": text(strings.Repeat("x", 100))}
+	if _, err := readUpTo(m, "proc/net/tcp", 99); err == nil {
+		t.Error("a file over the limit was accepted")
+	}
+	if b, err := readUpTo(m, "proc/net/tcp", 100); err != nil || len(b) != 100 {
+		t.Errorf("a file at the limit was refused: %v", err)
+	}
+	for _, n := range []string{"0", "1", "2"} {
+		m["proc/7/fd/"+n] = text("")
+	}
+	if n := len(firstEntries(m, "proc/7/fd", 2)); n != 2 {
+		t.Errorf("%d entries listed, want 2", n)
+	}
+	if firstEntries(m, "proc/8/fd", 2) != nil {
+		t.Error("a program that ended has files")
+	}
+}

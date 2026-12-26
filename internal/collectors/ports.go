@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/netip"
 	"path"
@@ -22,6 +23,7 @@ import (
 const (
 	maxPortProcs = 32768
 	maxPortFiles = 1 << 20 // open files looked at, all programs together
+	maxProcFiles = 1 << 16 // of one program: a listening socket is among its first files
 	maxNetFile   = 16 << 20
 )
 
@@ -63,10 +65,7 @@ func portOwners(fsys fs.FS) (owners map[string]portOwner, ok bool) {
 	files := 0
 	for _, pid := range pids {
 		dir := fmt.Sprintf("proc/%d/fd", pid)
-		fds, err := fs.ReadDir(fsys, dir)
-		if err != nil {
-			continue // it ended during the reading
-		}
+		fds := firstEntries(fsys, dir, maxProcFiles) // none when it ended during the reading
 		if files += len(fds); files > maxPortFiles {
 			return nil, false
 		}
@@ -97,14 +96,43 @@ func portOwners(fsys fs.FS) (owners map[string]portOwner, ok bool) {
 	return owners, true
 }
 
+// firstEntries lists at most limit entries of a folder, without loading the others.
+func firstEntries(fsys fs.FS, dir string, limit int) []fs.DirEntry {
+	f, err := fsys.Open(dir)
+	if err != nil {
+		return nil
+	}
+	defer f.Close() // #nosec G104 -- read only
+	d, ok := f.(fs.ReadDirFile)
+	if !ok {
+		return nil
+	}
+	entries, _ := d.ReadDir(limit)
+	return entries
+}
+
+// readUpTo reads a file of at most limit bytes, and refuses a larger one without loading it.
+func readUpTo(fsys fs.FS, name string, limit int64) ([]byte, error) {
+	f, err := fsys.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close() // #nosec G104 -- read only
+	b, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err == nil && int64(len(b)) > limit {
+		err = fmt.Errorf("%s: too large", name)
+	}
+	return b, err
+}
+
 // listeners maps the inode of each listening socket to "proto/port/scope".
 func listeners(fsys fs.FS) (map[string]string, bool) {
 	out := map[string]string{}
 	read := false
 	for _, t := range []struct{ file, proto, state string }{{"tcp", "tcp", "0A"}, {"tcp6", "tcp", "0A"}, {"udp", "udp", "07"}, {"udp6", "udp", "07"}} {
 		// proc/net is a link to the folder of the process that reads it.
-		b, err := fs.ReadFile(fsys, "proc/net/"+t.file)
-		if err != nil || len(b) > maxNetFile {
+		b, err := readUpTo(fsys, "proc/net/"+t.file, maxNetFile)
+		if err != nil {
 			if t.file == "tcp" {
 				return nil, false
 			}

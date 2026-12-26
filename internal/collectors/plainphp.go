@@ -18,6 +18,11 @@ import (
 // settings and their PHP-FPM pools. A version removed from the server often
 // leaves its settings behind: it counts only when its program is still there.
 
+const (
+	maxPHPConf  = 1 << 20 // one file
+	maxPHPFiles = 2000    // in one folder
+)
+
 // phpRun is one PHP that serves sites.
 type phpRun struct {
 	version string // "8.4", "" when not known
@@ -111,8 +116,11 @@ func plainPHP(ctx context.Context, d collect.Deps, modPHP bool, f map[string]any
 		}
 		files, _ := fs.Glob(d.FS, p.pools)
 		sort.Strings(files)
+		if len(files) > maxPHPFiles {
+			files, complete = files[:maxPHPFiles], false
+		}
 		for _, name := range files {
-			b, err := fs.ReadFile(d.FS, name)
+			b, err := readSettings(d.FS, name, maxPHPConf)
 			if err != nil {
 				complete = false
 				continue
@@ -174,7 +182,7 @@ func listenKey(fsys fs.FS, listen string) string {
 // value wins.
 func iniOf(fsys fs.FS, p phpRun) (kv map[string]string, opcache, ok bool) {
 	kv = map[string]string{}
-	b, err := fs.ReadFile(fsys, p.ini)
+	b, err := readSettings(fsys, p.ini, maxPHPConf)
 	if err != nil {
 		return nil, false, false
 	}
@@ -185,8 +193,11 @@ func iniOf(fsys fs.FS, p phpRun) (kv map[string]string, opcache, ok bool) {
 	add(b)
 	extra, _ := fs.Glob(fsys, p.extra+"/*.ini")
 	sort.Strings(extra)
+	if len(extra) > maxPHPFiles {
+		return nil, false, false
+	}
 	for _, e := range extra {
-		b, err := fs.ReadFile(fsys, e)
+		b, err := readSettings(fsys, e, maxPHPConf)
 		if err != nil {
 			return nil, false, false
 		}

@@ -457,9 +457,19 @@ func phpIni(fsys fs.FS) []any {
 	return out
 }
 
-// addIni adds the settings of one php.ini file to kv.
+// addIni adds the settings of one php.ini file to kv. Those of a [PATH=...] or
+// [HOST=...] section hold for one folder or one site only, and are left out.
 func addIni(kv map[string]string, b []byte) {
+	some := false
 	for _, l := range strings.Split(string(b), "\n") {
+		if t := strings.TrimSpace(l); strings.HasPrefix(t, "[") {
+			t = strings.ToUpper(strings.TrimSpace(t[1:]))
+			some = strings.HasPrefix(t, "PATH=") || strings.HasPrefix(t, "HOST=")
+			continue
+		}
+		if some {
+			continue
+		}
 		if k, v, ok := strings.Cut(l, "="); ok && !strings.HasPrefix(strings.TrimSpace(l), ";") {
 			kv[strings.TrimSpace(k)] = strings.TrimSpace(v)
 		}
