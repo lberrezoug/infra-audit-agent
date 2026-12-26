@@ -31,7 +31,8 @@ func plainWeb(ctx context.Context, d collect.Deps, now time.Time) (map[string]an
 	sites := []any{}
 	for _, m := range merged {
 		s := map[string]any{"domain": m.domain, "hosting": "physical", "server": m.server, "ssl": m.ssl, "proxied": m.proxied}
-		if m.redirect || !m.ssl || !(m.unsure || w.unread) {
+		// A site seen on HTTPS alone may answer over HTTP in settings that were left out.
+		if !m.ssl || (m.redirect && (m.plain || !w.unread)) || (!m.redirect && !m.unsure && !w.unread) {
 			s["https_redirect"] = m.ssl && m.redirect
 		}
 		if len(m.ports) > 0 {
@@ -60,13 +61,13 @@ func plainWeb(ctx context.Context, d collect.Deps, now time.Time) (map[string]an
 	w.nginxFacts(ctx, f)
 	w.apacheFacts(ctx, f)
 	for key, list := range map[string][]string{"listing_sites": w.listing, "wide_root_sites": w.wide} {
-		if len(list) > 0 || !w.unread { // an empty list is only certain when everything was read
+		if len(list) > 0 || !(w.unread || w.unsure) { // an empty list is only certain when everything was read
 			sort.Strings(list)
 			f[key] = toAny(slices.Compact(list))
 		}
 	}
 	// Said when it happens: what was not read is then missing from the lists above.
-	if w.unread {
+	if w.unread || w.unsure {
 		f["web_unread"] = true
 	}
 	if !phpRead {

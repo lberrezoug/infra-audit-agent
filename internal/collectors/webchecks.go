@@ -182,29 +182,53 @@ func servesTooMuch(body []block) bool {
 	return false
 }
 
-// restricted tells whether a block of nginx is closed to visitors.
-func restricted(body []block, outer bool) bool {
-	rules, closed, settled := false, false, false
+// closing is what keeps visitors out of a block of nginx. Each part is taken
+// from the block around as long as the block does not set it.
+type closing struct{ network, password, request, internal bool }
+
+func (c closing) shut() bool { return c.network || c.password || c.request || c.internal }
+
+// inside reads what a block changes.
+func (c closing) inside(body []block) closing {
+	rules, settled := false, false
 	for _, d := range body {
+		if d.name == "internal" {
+			c.internal = true
+		}
+		if len(d.args) == 0 {
+			continue
+		}
 		switch d.name {
 		case "allow", "deny":
-			rules = true
-			if !settled && len(d.args) == 1 && d.args[0] == "all" { // the first rule that matches wins
-				closed, settled = d.name == "deny", true
+			if !rules {
+				rules, c.network = true, false
 			}
-		case "internal":
-			return true
-		case "auth_basic", "auth_request":
-			if len(d.args) > 0 && d.args[0] != "off" {
-				return true
+			// The first rule that matches wins.
+			if !settled && len(d.args) == 1 && (d.args[0] == "all" || (d.name == "allow" && everyone(d.args[0]))) {
+				c.network, settled = d.name == "deny", true
 			}
+		case "auth_basic":
+			c.password = d.args[0] != "off"
+		case "auth_request":
+			c.request = d.args[0] != "off"
 		}
 	}
-	return closed || (outer && !rules)
+	return c
+}
+
+// everyone is true for a network that holds every address, as "0.0.0.0/0".
+func everyone(network string) bool {
+	return strings.HasSuffix(network, "/0") || strings.HasSuffix(network, "/0.0.0.0")
 }
 
 // statusOpen tells whether nginx shows its status page to anyone.
 func statusOpen(bs []block) bool {
+	var http closing
+	for _, b := range bs {
+		if b.name == "http" {
+			http = http.inside(b.body)
+		}
+	}
 	for _, srv := range serversOf(bs, nil) {
 		public, listens := false, false
 		for _, d := range srv.body {
@@ -213,19 +237,19 @@ func statusOpen(bs []block) bool {
 				public = public || !onlyLocal(d.args[0])
 			}
 		}
-		if (public || !listens) && statusIn(srv.body, restricted(srv.body, false)) {
+		if (public || !listens) && statusIn(srv.body, http.inside(srv.body)) {
 			return true
 		}
 	}
 	return false
 }
 
-func statusIn(body []block, closed bool) bool {
+func statusIn(body []block, c closing) bool {
 	for _, d := range body {
-		if d.name == "stub_status" && !closed {
+		if d.name == "stub_status" && !c.shut() {
 			return true
 		}
-		if d.name == "location" && statusIn(d.body, restricted(d.body, closed)) {
+		if d.name == "location" && statusIn(d.body, c.inside(d.body)) {
 			return true
 		}
 	}
@@ -328,12 +352,14 @@ func everywhere(all, http []block, name, def string) []string {
 }
 
 // apacheFolder looks at the folder of a site: list of files, .htaccess, width.
-func (w *webConf) apacheFolder(dir string, names []string, vhost []block) {
+func (w *webConf) apacheFolder(dir, site string, vhost []block) {
 	if tooWide.MatchString(dir) {
-		w.wide = append(w.wide, siteName(names))
+		w.wide = append(w.wide, site)
 	}
 	if folderList(w.apache, vhost, dir) {
-		w.listing = append(w.listing, siteName(names))
+		w.listing = append(w.listing, site)
+	} else if loads(w.apache, "autoindex_module") && (listsByPattern(w.apache) || listsByPattern(vhost)) {
+		w.unsure = true
 	}
 }
 
@@ -360,6 +386,17 @@ func folderList(common, vhost []block, dir string) bool {
 		}
 	}
 	return on
+}
+
+// listsByPattern is true when a section that is not followed turns the lists on:
+// folders given by a regular expression, addresses, or a condition.
+func listsByPattern(bs []block) bool {
+	return slices.ContainsFunc(bs, func(b block) bool {
+		if b.body == nil || b.name == "<virtualhost" || (b.name == "<directory" && len(b.args) == 1) {
+			return slices.ContainsFunc(b.body, func(d block) bool { return strings.HasPrefix(d.name, "<") && listsByPattern([]block{d}) })
+		}
+		return slices.ContainsFunc(b.body, func(d block) bool { return d.name == "options" && indexes(d.args, false) }) || listsByPattern(b.body)
+	})
 }
 
 // indexes applies one "Options" line.
@@ -425,6 +462,9 @@ func accessOf(body []block) access {
 	now := requires(body, false)
 	order, allow, deny, anyWay := "", false, false, false
 	for _, d := range body {
+		if (d.name == "<if" || d.name == "<elseif" || d.name == "<else") && accessOf(d.body) != accessNone {
+			return accessUnclear
+		}
 		if len(d.args) == 0 {
 			continue
 		}
@@ -433,7 +473,7 @@ func accessOf(body []block) access {
 		case "order":
 			order = strings.ToLower(strings.Join(d.args, ""))
 		case "allow":
-			allow = allow || all
+			allow = allow || all || slices.ContainsFunc(d.args, everyone)
 		case "deny":
 			deny = deny || all
 		case "satisfy":
@@ -451,6 +491,8 @@ func accessOf(body []block) access {
 		old = accessOpen
 	case deny:
 		old = accessClosed
+	case anyWay: // the older rules let everyone in when none is written
+		old = accessOpen
 	}
 	switch {
 	case old == accessNone:
@@ -501,6 +543,11 @@ func requires(body []block, all bool) access {
 				}
 			case "method":
 				v = accessOpen
+			case "ip":
+				v = accessClosed
+				if slices.ContainsFunc(d.args[1:], everyone) {
+					v = accessOpen
+				}
 			case "env", "expr":
 				v = accessUnclear
 			default:
@@ -545,6 +592,35 @@ func apacheStatus(bs []block, from access) access {
 	return worst
 }
 
+// reopened tells whether another section may let visitors see a status page
+// that its own section closes: the last one that matches wins.
+func reopened(bs []block) bool {
+	var pages []string
+	var others []block
+	var walk func(bs []block)
+	walk = func(bs []block) {
+		for _, b := range bs {
+			if b.name == "<location" || b.name == "<locationmatch" {
+				if v, ok := setting(b.body, "sethandler"); ok && strings.EqualFold(v[0], "server-status") && len(b.args) == 1 {
+					pages = append(pages, b.args[0])
+				}
+				if v := accessOf(b.body); v == accessOpen || v == accessUnclear {
+					others = append(others, b)
+				}
+			}
+			walk(b.body)
+		}
+	}
+	walk(bs)
+	return len(pages) > 0 && slices.ContainsFunc(others, func(b block) bool {
+		if b.name == "<locationmatch" || len(b.args) != 1 {
+			return true // a pattern: not followed
+		}
+		at := strings.TrimSuffix(b.args[0], "/")
+		return len(pages) > 100 || slices.ContainsFunc(pages, func(p string) bool { return p == at || strings.HasPrefix(p, at+"/") })
+	})
+}
+
 // apacheFacts are the settings of Apache itself; those left out are unknown.
 func (w *webConf) apacheFacts(ctx context.Context, f map[string]any) {
 	if w.apache == nil {
@@ -557,6 +633,9 @@ func (w *webConf) apacheFacts(ctx context.Context, f map[string]any) {
 	status := accessNone
 	if loads(w.apache, "status_module") {
 		status = apacheStatus(w.apache, accessOpen)
+		if status == accessNone && reopened(w.apache) {
+			status = accessUnclear
+		}
 	}
 	if status == accessOpen || (status == accessNone && !w.unread) {
 		a["status_open"] = status == accessOpen
@@ -570,6 +649,11 @@ func (w *webConf) apacheFacts(ctx context.Context, f map[string]any) {
 		}
 		if v, ok := setting(w.apache, "traceenable"); ok {
 			a["trace"] = !strings.EqualFold(v[0], "off")
+		}
+		for _, b := range w.apache {
+			if v, ok := setting(b.body, "traceenable"); ok && b.name == "<virtualhost" && !strings.EqualFold(v[0], "off") {
+				a["trace"] = true
+			}
 		}
 		root := accessOpen
 		for _, d := range directories(w.apache, nil, "/") {
@@ -600,16 +684,19 @@ const maxConfFiles = 20000
 // be looked at.
 func looseFiles(ctx context.Context, fsys fs.FS, read []string, dirs ...string) (n int, ok bool) {
 	ok = true
-	look := func(info fs.FileInfo, err error) {
+	loose := func(info fs.FileInfo, err error) bool {
 		if err != nil {
 			ok = false
-			return
+			return false
 		}
 		uid, gid := uint32(0), uint32(0)
 		if st, ok := info.Sys().(*syscall.Stat_t); ok {
 			uid, gid = st.Uid, st.Gid
 		}
-		if info.Mode()&fs.ModeSymlink == 0 && (uid != 0 || info.Mode().Perm()&0o002 != 0 || (gid != 0 && info.Mode().Perm()&0o020 != 0)) {
+		return info.Mode()&fs.ModeSymlink == 0 && (uid != 0 || info.Mode().Perm()&0o002 != 0 || (gid != 0 && info.Mode().Perm()&0o020 != 0))
+	}
+	look := func(info fs.FileInfo, err error) {
+		if loose(info, err) {
 			n++
 		}
 	}
@@ -639,7 +726,13 @@ func looseFiles(ctx context.Context, fsys fs.FS, read []string, dirs ...string) 
 			continue
 		}
 		seen[real] = true
-		look(fs.Lstat(fsys, real))
+		// Whoever owns a folder above can put another file in its place.
+		for at := real; at != "."; at = path.Dir(at) {
+			if loose(fs.Lstat(fsys, at)) {
+				n++
+				break
+			}
+		}
 	}
 	return n, ok
 }

@@ -26,7 +26,9 @@ const (
 	maxWebTotal = 16 << 20 // all files
 	maxWebFiles = 2000
 	maxWebSites = 500
-	maxWebWords = 500_000 // words kept once the includes are expanded
+	maxWebWords = 500_000   // words kept once the includes are expanded
+	maxWebNames = 2000      // names of one site
+	maxWebTests = 2_000_000 // conditions judged
 	webDepth    = 8
 )
 
@@ -37,6 +39,7 @@ type webSite struct {
 	plain    bool // answers over HTTP
 	redirect bool // and sends to HTTPS
 	unsure   bool // or may do so: a condition could not be judged
+	on80     bool // answers on port 80 to other machines
 	addr     string
 	server   string
 	cert     string // file of its certificate
@@ -69,12 +72,19 @@ type webConf struct {
 	nginx   []block       // settings of nginx, includes expanded (nil: not read)
 	apache  []block       // settings of Apache, the same way
 
-	words      int             // kept so far
-	open       map[string]bool // files being read, from the main one down
-	nginxRead  []string        // files that were read
+	words      int // kept so far
+	tried      int // files asked for, read or not
+	includes   int
+	tests      int                       // conditions judged
+	patterns   map[string]*regexp.Regexp // compiled once; nil when Go does not read one
+	unsure     bool                      // a folder of a site could not be told
+	done       []string                  // files read since the main one
+	open       map[string]bool           // files being read, from the main one down
+	nginxRead  []string                  // files that were read
 	apacheRead []string
 	modules    map[string]bool // that Apache loads, without "mod_" and "_module"
 	defined    map[string]bool // names set by "Define"
+	named      map[string]bool // the same, in the sections that do not apply too
 	muted      int             // inside a section of Apache that does not apply
 }
 
@@ -89,7 +99,8 @@ func (w *webConf) spend(n int) bool {
 
 // enter notes that a file is being read; false for one that includes itself.
 func (w *webConf) enter(name string, depth int) bool {
-	if depth > webDepth || w.open[name] || w.words > maxWebWords {
+	w.tried++
+	if w.tried > maxWebFiles || depth > webDepth || w.open[name] || w.words > maxWebWords {
 		w.miss()
 		return false
 	}
@@ -112,15 +123,16 @@ func siteName(names []string) string {
 }
 
 // folder keeps the directory a site is served from.
-func (w *webConf) folder(dir string, names []string) {
+// site is its name, as siteName gives it.
+func (w *webConf) folder(dir, site string) {
 	if strings.Contains(dir, "$") {
-		w.partial = true
+		w.partial, w.unsure = true, true
 		return
 	}
 	if !strings.HasPrefix(dir, "/") { // relative to the folder nginx was built with (Debian, Ubuntu, RHEL)
 		dir = "/usr/share/nginx/" + dir
 	}
-	w.folders = append(w.folders, scan.Folder{Domain: siteName(names), Dir: strings.Trim(path.Clean(dir), "/")})
+	w.folders = append(w.folders, scan.Folder{Domain: site, Dir: strings.Trim(path.Clean(dir), "/")})
 }
 
 func (w *webConf) read(name string) string {
@@ -134,6 +146,7 @@ func (w *webConf) read(name string) string {
 		return ""
 	}
 	w.files++
+	w.done = append(w.done, name)
 	w.left -= int64(len(b))
 	return string(b)
 }
@@ -166,6 +179,10 @@ var confRoots = regexp.MustCompile(`^(etc|usr|opt|srv)/`)
 // include lists the files an "include" argument names, below root when it is
 // relative. Settings kept elsewhere are not read, and that is said.
 func (w *webConf) include(root, arg string) []string {
+	if w.includes++; w.includes > maxWebFiles {
+		w.miss()
+		return nil
+	}
 	p := strings.TrimPrefix(path.Clean(arg), "/")
 	if !strings.HasPrefix(arg, "/") {
 		p = path.Join(root, arg)
@@ -241,7 +258,6 @@ func (w *webConf) nginxFile(name string, depth int) []block {
 		return nil
 	}
 	defer delete(w.open, name)
-	w.nginxRead = append(w.nginxRead, name)
 	tokens := nginxTokens(w.read(name))
 	pos := 0
 	return w.nginxBlocks(tokens, &pos, depth, 0)
@@ -371,6 +387,7 @@ func (w *webConf) nginxSites() []webSite {
 				} else {
 					s.plain = true
 				}
+				s.on80 = s.on80 || (strings.HasSuffix(listenID(d.args[0]), ":80") && !onlyLocal(d.args[0]))
 				s.addr = firstNonEmpty(s.addr, listenAddr(d.args[0]))
 			case "root":
 				if len(d.args) == 1 {
@@ -396,23 +413,25 @@ func (w *webConf) nginxSites() []webSite {
 			}
 		}
 		if !listens {
-			s.plain = true // nginx then listens on port 80
+			s.plain, s.on80 = true, true // nginx then listens on port 80
 		}
+		names = w.few(names)
+		site := siteName(names)
 		if v, ok := setting(srv.body, "ssl_certificate"); ok {
 			s.cert = v[0]
 		}
 		s.behind(srv.body, ups)
 		if showsFolders(srv.body, false, false) {
-			w.listing = append(w.listing, siteName(names))
+			w.listing = append(w.listing, site)
 		}
 		if servesTooMuch(srv.body) {
-			w.wide = append(w.wide, siteName(names))
+			w.wide = append(w.wide, site)
 		}
 		for _, dir := range roots {
-			w.folder(dir, names)
+			w.folder(dir, site)
 		}
 		out = append(out, s.byName(names, func(host string) (bool, bool) {
-			return anyOf(ifs, func(b block) (bool, bool) { return nginxIf(b.args, host) })
+			return anyOf(ifs, func(b block) (bool, bool) { return w.nginxIf(b.args, host) })
 		})...)
 	}
 	return out
@@ -524,7 +543,6 @@ func (w *webConf) apacheFile(root, name string, depth int) []block {
 		return nil
 	}
 	defer delete(w.open, name)
-	w.apacheRead = append(w.apacheRead, name)
 	lines := strings.Split(strings.ReplaceAll(w.read(name), "\\\n", " "), "\n")
 	pos := 0
 	return w.apacheBlocks(root, lines, &pos, depth, 0)
@@ -581,6 +599,9 @@ func (w *webConf) apacheBlocks(root string, lines []string, pos *int, depth, nes
 				out = append(out, block{name: name, args: args, body: body})
 			}
 		case w.muted > 0:
+			if key == "define" && len(args) > 0 {
+				w.named = with(w.named, args[0])
+			}
 		case (key == "include" || key == "includeoptional") && len(args) == 1:
 			for _, inc := range w.include(root, args[0]) {
 				files := []string{inc}
@@ -596,7 +617,10 @@ func (w *webConf) apacheBlocks(root string, lines []string, pos *int, depth, nes
 				w.modules = with(w.modules, moduleName(args[0]))
 			}
 			if len(args) > 0 && key == "define" {
-				w.defined = with(w.defined, args[0])
+				w.defined, w.named = with(w.defined, args[0]), with(w.named, args[0])
+			}
+			if len(args) > 0 && key == "undefine" {
+				delete(w.defined, args[0])
 			}
 			out = append(out, block{name: key, args: args})
 		}
@@ -612,9 +636,10 @@ func with(m map[string]bool, name string) map[string]bool {
 	return m
 }
 
-// moduleName writes "mod_ssl.c" and "ssl_module" one way.
+// moduleName writes "mod_ssl.c" and "ssl_module" one way, as well as
+// "prefork.c" and "mpm_prefork_module".
 func moduleName(s string) string {
-	return strings.TrimSuffix(strings.TrimPrefix(strings.TrimSuffix(s, ".c"), "mod_"), "_module")
+	return strings.TrimPrefix(strings.TrimSuffix(strings.TrimPrefix(strings.TrimSuffix(s, ".c"), "mod_"), "_module"), "mpm_")
 }
 
 // builtIn are the modules that distributions compile into Apache.
@@ -622,7 +647,6 @@ var builtIn = []string{"core", "so", "http", "log_config", "logio", "unixd", "ve
 
 // applies tells whether the content of a section counts, and whether Apache
 // settles it when it starts (core.html, "ifmodule", "ifdefine", "if"; mod_version).
-// "<IfModule x>" is taken as true: the module may be compiled in.
 func (w *webConf) applies(section string, args []string) (yes, atStart bool) {
 	first, not := "", false
 	if len(args) > 0 {
@@ -631,18 +655,46 @@ func (w *webConf) applies(section string, args []string) (yes, atStart bool) {
 	switch section {
 	case "<ifmodule":
 		m := moduleName(first)
-		return !not || (!w.modules[m] && !slices.Contains(builtIn, m)), true
+		return (w.modules[m] || slices.Contains(builtIn, m)) != not, true
 	case "<ifdefine":
-		if !w.defined[first] && !not && w.muted == 0 {
+		if !w.named[first] && w.muted == 0 {
 			w.miss() // it may be set on the command line of Apache
 		}
 		return w.defined[first] != not, true
 	case "<ifversion":
-		return not || !strings.HasPrefix(first, "<"), true // "< 2.4": of the past
+		yes, sure := sinceApache24(args)
+		if !sure && w.muted == 0 {
+			w.miss()
+		}
+		return yes, true
 	case "<if", "<elseif", "<else":
 		w.partial = w.partial || w.muted == 0 // depends on each request
 	}
 	return true, false
+}
+
+// sinceApache24 judges "<IfVersion>" (mod_version) for any Apache 2.4; sure is
+// false when it depends on the exact version.
+func sinceApache24(args []string) (yes, sure bool) {
+	if len(args) != 2 || !slices.Contains([]string{"2", "2.0", "2.2", "2.4", "2.4.0"}, args[1]) {
+		return false, false
+	}
+	switch args[0] {
+	case ">=", "!<":
+		return true, true
+	case "<", "!>=":
+		return false, true
+	}
+	return false, false
+}
+
+// few keeps the names of a site within a limit: each is compared with its conditions.
+func (w *webConf) few(names []string) []string {
+	if len(names) > maxWebNames {
+		w.miss()
+		return names[:maxWebNames]
+	}
+	return names
 }
 
 // apacheSites lists the sites of Apache.
@@ -656,8 +708,8 @@ func (w *webConf) apacheSites() []webSite {
 	}
 	for _, b := range w.apache {
 		if b.name == "documentroot" && len(b.args) == 1 {
-			w.folder(b.args[0], nil) // the main site
-			w.apacheFolder(b.args[0], nil, nil)
+			w.folder(b.args[0], "other") // the main site
+			w.apacheFolder(b.args[0], "other", nil)
 		}
 		if b.name != "<virtualhost" {
 			continue
@@ -670,6 +722,7 @@ func (w *webConf) apacheSites() []webSite {
 			} else {
 				s.plain = true
 			}
+			s.on80 = s.on80 || (portOf(a) == "80" && !onlyLocal(a))
 			s.addr = firstNonEmpty(s.addr, listenAddr(a))
 		}
 		var names []string
@@ -710,7 +763,7 @@ func (w *webConf) apacheSites() []webSite {
 				case "rewritecond":
 					conds = append(conds, d.args)
 				case "rewriterule": // the conditions before it are for it alone
-					if !part && len(d.args) >= 2 && everyPage.MatchString(d.args[0]) && toHTTPS.MatchString(d.args[1]) {
+					if !part && len(d.args) >= 2 && everyPage.MatchString(d.args[0]) && toHTTPS.MatchString(d.args[1]) && (len(d.args) < 3 || !hasFlag(d.args[2], "p", "proxy")) {
 						rules = append(rules, conds)
 					}
 					conds = nil
@@ -734,12 +787,13 @@ func (w *webConf) apacheSites() []webSite {
 		if !s.proxied {
 			s.fastcgi, s.modPHP = firstNonEmpty(s.fastcgi, common.fastcgi), common.modPHP
 		}
+		names = w.few(names)
 		if dir != "" {
-			w.folder(dir, names)
-			w.apacheFolder(dir, names, b.body)
+			w.folder(dir, siteName(names))
+			w.apacheFolder(dir, siteName(names), b.body)
 		}
 		out = append(out, s.byName(names, func(host string) (bool, bool) {
-			return anyOf(rules, func(c [][]string) (bool, bool) { return rewriteConds(c, host) })
+			return anyOf(rules, func(c [][]string) (bool, bool) { return w.rewriteConds(c, host) })
 		})...)
 	}
 	return out
@@ -753,6 +807,7 @@ func (w *webConf) all() []webSite {
 	var out []webSite
 	if _, err := fs.Stat(w.fsys, "etc/nginx/nginx.conf"); err == nil {
 		w.nginx = w.nginxFile("etc/nginx/nginx.conf", 0)
+		w.nginxRead, w.done = w.done, nil
 		out = append(out, w.nginxSites()...)
 	}
 	for _, c := range apacheMains {
@@ -763,6 +818,7 @@ func (w *webConf) all() []webSite {
 			w.apache = append(w.apache, w.apacheFile(c.root, c.main, 0)...)
 		}
 	}
+	w.apacheRead = w.done
 	out = append(out, w.apacheSites()...)
 	for _, name := range otherWebServers {
 		if _, err := fs.Stat(w.fsys, name); err == nil {
@@ -770,6 +826,15 @@ func (w *webConf) all() []webSite {
 		}
 	}
 	return out
+}
+
+// beside adds what the other web server answers on port 80 when the one in
+// front does not listen there.
+func (s *webSite) beside(o webSite) {
+	if o.on80 && o.plain && !s.on80 {
+		s.redirect = s.redirect && o.redirect
+		s.on80, s.plain = true, true
+	}
 }
 
 // mergeSites adds up the blocks of each site. When nginx and Apache both name
@@ -789,16 +854,18 @@ func mergeSites(all []webSite) []webSite {
 		if m.server != s.server {
 			if m.ssl || !s.ssl {
 				m.absorb(s)
+				m.beside(s)
 				continue
 			}
 			c := s
 			c.absorb(*m)
 			c.redirect = !s.plain || s.redirect
+			c.beside(*m)
 			*m = c
 			continue
 		}
 		m.absorb(s)
-		m.ssl = m.ssl || s.ssl
+		m.ssl, m.on80 = m.ssl || s.ssl, m.on80 || s.on80
 		if s.plain {
 			m.redirect = m.redirect && s.redirect
 			m.plain = true

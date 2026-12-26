@@ -2,11 +2,13 @@ package collectors
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"strings"
 	"syscall"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"agent/internal/probe"
 	"agent/internal/safefs"
@@ -68,6 +70,14 @@ func TestWhoIsSentToHTTPS(t *testing.T) {
 		"nginx: every other name":        {ng("if ($host != a.example.test) { " + to + " }"), false},
 		"nginx: names by pattern":        {ng("if ($host ~* ^(www\\.)?a\\.example\\.test$) { " + to + " }"), true},
 		"nginx: one page":                {ng("if ($request_uri = /login) { " + to + " }"), false},
+		"nginx: written by a proxy":      {ng("if ($http_x_forwarded_proto = http) { " + to + " }"), "absent"},
+		"nginx: proxy or not":            {ng("if ($http_x_forwarded_proto != https) { " + to + " }"), true},
+		"apache: written by a proxy":     {ap("RewriteEngine on\nRewriteCond %{HTTP:X-Forwarded-Proto} =http" + rule), "absent"},
+		"apache: proxy or not":           {ap("RewriteEngine on\nRewriteCond %{HTTP:X-Forwarded-Proto} !https" + rule), true},
+		"apache: handed to a program":    {ap("RewriteEngine on\nRewriteRule ^(.*)$ https://127.0.0.1:8443$1 [P]"), false},
+		"apache: module not loaded":      {ap("<IfModule mod_rewrite.c>\nRewriteEngine on" + rule + "\n</IfModule>"), false},
+		"nginx: port 80 not read":        {nginxWith("include /data/x; " + tls), "absent"},
+		"nginx: sent, others not read":   {nginxWith("include /data/x; server { server_name a.example.test www.a.example.test; " + to + " }" + tls), true},
 		"nginx: not known":               {ng("if ($geo_country = XX) { " + to + " }"), "absent"},
 		"apache: whole site":             {ap("Redirect permanent / https://a.example.test/"), true},
 		"apache: rule alone":             {ap("RewriteEngine on" + rule), true},
@@ -129,9 +139,17 @@ func TestSettingsOfNginxChangedBySite(t *testing.T) {
 			t.Errorf("%s: %v", conf, got)
 		}
 	}
-	m := nginxWith("server { listen 80; location /s { stub_status; allow all; deny all; } }")
-	if got := plainFacts(t, m, probe.Fake{})["nginx"].(map[string]any)["status_open"]; got != true {
-		t.Error("the first rule that matches wins")
+	for conf, want := range map[string]bool{
+		"location /s { stub_status; allow all; deny all; }":                                     true,
+		"location /s { stub_status; allow 0.0.0.0/0; deny all; }":                               true,
+		"auth_basic x; location /s { stub_status; }":                                            false,
+		"auth_basic x; location /s { stub_status; auth_basic off; }":                            true,
+		"auth_basic x; allow 192.0.2.1; deny all; location /s { stub_status; auth_basic off; }": false,
+		"allow 192.0.2.1; deny all; location /s { stub_status; allow 192.0.2.2; }":              true,
+	} {
+		if got := plainFacts(t, nginxWith("server { listen 80; "+conf+" }"), probe.Fake{})["nginx"].(map[string]any)["status_open"]; got != want {
+			t.Errorf("%s: %v", conf, got)
+		}
 	}
 }
 
@@ -146,6 +164,12 @@ func TestWhoSeesTheStatusOfApache(t *testing.T) {
 		"<RequireAny>\nRequire local\nRequire all granted\n</RequireAny>":            true,
 		"<RequireAll>\nRequire all granted\nRequire not ip 192.0.2.1\n</RequireAll>": true,
 		"<RequireAll>\nRequire all granted\nRequire ip 192.0.2.1\n</RequireAll>":     false,
+		"Require valid-user\nSatisfy any":                                            true,
+		"Require ip 0.0.0.0/0":                                                       true,
+		"Order allow,deny\nAllow from 0.0.0.0/0":                                     true,
+		"Require local\n<If \"true\">\nRequire all granted\n</If>":                   "absent",
+		"Require local\n</Location>\n<Location />\nRequire all granted":              "absent",
+		"Require local\n</Location>\n<Location /other>\nRequire all granted":         false,
 		"Require method GET":                                                true,
 		"Require expr %{REMOTE_ADDR} == '192.0.2.1'":                        "absent",
 		"Order deny,allow\nDeny from all\nAllow from 127.0.0.1":             false,
@@ -175,15 +199,21 @@ func TestWhoSeesTheStatusOfApache(t *testing.T) {
 func TestConditionalSectionsOfApache(t *testing.T) {
 	const load = "LoadModule authz_core_module x\n"
 	for conf, want := range map[string]any{
-		load + "<IfModule !mod_authz_core.c>\nTraceEnable off\n</IfModule>":                   true,
-		"<IfModule !mod_php.c>\nTraceEnable off\n</IfModule>":                                 false,
-		"<IfModule !mod_so.c>\n<IfModule mod_x.c>\nTraceEnable off\n</IfModule>\n</IfModule>": true,
-		"<IfModule mod_x.c>\nTraceEnable off\n</IfModule>":                                    false,
-		"Define SAFE\n<IfDefine SAFE>\nTraceEnable off\n</IfDefine>":                          false,
-		"Define SAFE\n<IfDefine !SAFE>\nTraceEnable off\n</IfDefine>":                         true,
-		"<IfDefine SAFE>\nTraceEnable off\n</IfDefine>":                                       "absent",
-		"<IfVersion < 2.4>\nTraceEnable off\n</IfVersion>":                                    true,
-		"<IfVersion >= 2.4>\nTraceEnable off\n</IfVersion>":                                   false,
+		load + "<IfModule !mod_authz_core.c>\nTraceEnable off\n</IfModule>":                           true,
+		"<IfModule !mod_php.c>\nTraceEnable off\n</IfModule>":                                         false,
+		"<IfModule !mod_so.c>\n<IfModule mod_x.c>\nTraceEnable off\n</IfModule>\n</IfModule>":         true,
+		"<IfModule mod_x.c>\nTraceEnable off\n</IfModule>":                                            true,
+		"LoadModule mpm_event_module x\n<IfModule event.c>\nTraceEnable off\n</IfModule>":             false,
+		"<IfDefine !SAFE>\nTraceEnable off\n</IfDefine>":                                              "absent",
+		"<IfModule mod_cgi.c>\nDefine CGI\n</IfModule>\n<IfDefine CGI>\nTraceEnable off\n</IfDefine>": true, // as Debian does
+		"Define SAFE\nUnDefine SAFE\n<IfDefine SAFE>\nTraceEnable off\n</IfDefine>":                   true,
+		"<IfVersion >= 2.4.60>\nTraceEnable off\n</IfVersion>":                                        "absent",
+		"TraceEnable off\n<VirtualHost *:80>\nTraceEnable on\n</VirtualHost>":                         true,
+		"Define SAFE\n<IfDefine SAFE>\nTraceEnable off\n</IfDefine>":                                  false,
+		"Define SAFE\n<IfDefine !SAFE>\nTraceEnable off\n</IfDefine>":                                 true,
+		"<IfDefine SAFE>\nTraceEnable off\n</IfDefine>":                                               "absent",
+		"<IfVersion < 2.4>\nTraceEnable off\n</IfVersion>":                                            true,
+		"<IfVersion >= 2.4>\nTraceEnable off\n</IfVersion>":                                           false,
 	} {
 		if got := fact(plainFacts(t, apacheWith(conf), probe.Fake{})["apache"].(map[string]any), "trace"); got != want {
 			t.Errorf("%s: %v", conf, got)
@@ -241,12 +271,63 @@ func TestSettingsOfOneFolderAreNotThoseOfPHP(t *testing.T) {
 
 func TestSettingsReadElsewhereAreLookedAt(t *testing.T) {
 	m := nginxWith("include /etc/nginx/on/*; include /srv/conf/b;")
-	m["etc/nginx/on/a"] = linkTo("/srv/conf/a")
-	m["etc/nginx/on/c"] = linkTo("/etc/nginx/off/c")
+	m["etc/nginx/on/a"] = linkTo("../../../srv/conf/a")
+	m["etc/nginx/on/c"] = linkTo("../off/c")
 	m["etc/nginx/off/c"] = &fstest.MapFile{Mode: 0o666}
 	m["srv/conf/a"] = &fstest.MapFile{Mode: 0o666}
-	m["srv/conf/b"] = &fstest.MapFile{Mode: 0o644, Sys: &syscall.Stat_t{Uid: 1000}}
+	m["srv/conf"] = &fstest.MapFile{Mode: fs.ModeDir | 0o755, Sys: &syscall.Stat_t{Uid: 1000}}
+	m["srv/conf/b"] = text("")
 	if got := plainFacts(t, m, probe.Fake{})["nginx"].(map[string]any)["writable_files"]; got != 3 {
 		t.Error(got)
+	}
+}
+
+func TestSettingsMadeToExhaustTheAudit(t *testing.T) {
+	m := nginxWith("include /etc/nginx/a;")
+	m["etc/nginx/a"] = text(strings.Repeat("include /usr/share/doc/*;", 20000))
+	for i := range 300 {
+		m[fmt.Sprintf("usr/share/doc/p%d/x", i)] = text("")
+	}
+	w := &webConf{fsys: m, left: maxWebTotal}
+	if w.all(); !w.unread || len(w.nginxRead) != 2 || w.includes > 2*maxWebFiles+20001 {
+		t.Errorf("unread %v, %d read, %d includes", w.unread, len(w.nginxRead), w.includes)
+	}
+	var names strings.Builder
+	for i := range 60000 {
+		fmt.Fprintf(&names, " n%d.example.test", i)
+	}
+	ifs := strings.Repeat("if ($host ~ ^x[a-z]+$) { return 301 https://x; } ", 5000)
+	w = &webConf{fsys: nginxWith("server { server_name" + names.String() + "; " + ifs + "}"), left: maxWebTotal}
+	start := time.Now()
+	if sites := w.all(); !w.unread || len(sites) != maxWebNames || time.Since(start) > 10*time.Second {
+		t.Errorf("unread %v, %d sites in %s", w.unread, len(sites), time.Since(start))
+	}
+}
+
+func TestFoldersThatCannotBeTold(t *testing.T) {
+	const load = "LoadModule autoindex_module x\n"
+	for name, m := range map[string]fstest.MapFS{
+		"nginx, variable":  nginxWith("server { server_name a.example.test; root /srv/$host; }"),
+		"apache, variable": apacheWith("<VirtualHost *:80>\nServerName a.example.test\nDocumentRoot ${W}\n</VirtualHost>"),
+		"apache, pattern":  apacheWith(load + "DocumentRoot /srv/a\n<DirectoryMatch ^/srv>\nOptions Indexes\n</DirectoryMatch>"),
+	} {
+		if f := plainFacts(t, m, probe.Fake{}); fact(f, "listing_sites") != "absent" || f["web_unread"] != true {
+			t.Errorf("%s: %v", name, f["listing_sites"])
+		}
+	}
+	m := apacheWith(load + "DocumentRoot /srv/a\n<DirectoryMatch /\\.git>\nRequire all denied\n</DirectoryMatch>")
+	if got := asJSON(t, plainFacts(t, m, probe.Fake{})["listing_sites"]); got != "[]" {
+		t.Error(got)
+	}
+}
+
+// nginx has the site on HTTPS alone, and Apache answers on port 80.
+func TestPlainHTTPLeftToTheOtherServer(t *testing.T) {
+	for apache, want := range map[string]bool{"*:80": false, "127.0.0.1:80": true, "*:8080": true} {
+		m := nginxWith("server { listen 443 ssl; server_name a.example.test; }")
+		m["etc/apache2/apache2.conf"] = text("<VirtualHost " + apache + ">\nServerName a.example.test\n</VirtualHost>")
+		if got := siteOf(t, m, "a.example.test")["https_redirect"]; got != want {
+			t.Errorf("%s: %v", apache, got)
+		}
 	}
 }

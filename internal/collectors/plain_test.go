@@ -110,7 +110,7 @@ server { listen 80; server_name both.test; if ($host = both.test) { return 301 h
 server { listen 443 ssl; server_name both.test; }
 server { listen 80; listen 443 ssl; server_name open.test; if ($request_uri ~ ^/admin) { return 301 https://$host$request_uri; } rewrite ^/old$ https://open.test/new; }`),
 		"etc/nginx/snippets/x.conf": file(`location /api { return 200 "ok }"; }`),
-		"etc/apache2/apache2.conf":  file("IncludeOptional sites-enabled/*.conf\n"),
+		"etc/apache2/apache2.conf":  file("LoadModule ssl_module x\nLoadModule rewrite_module x\nIncludeOptional sites-enabled/*.conf\n"),
 		"etc/apache2/sites-enabled/b.conf": file(`<VirtualHost *:80>
  ServerName apache.test
  ServerAlias www.apache.test

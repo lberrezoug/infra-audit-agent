@@ -464,7 +464,7 @@ func addIni(kv map[string]string, b []byte) {
 	for _, l := range strings.Split(string(b), "\n") {
 		if t := strings.TrimSpace(l); strings.HasPrefix(t, "[") {
 			t = strings.ToUpper(strings.TrimSpace(t[1:]))
-			some = strings.HasPrefix(t, "PATH=") || strings.HasPrefix(t, "HOST=")
+			some = strings.HasPrefix(t, "PATH") || strings.HasPrefix(t, "HOST")
 			continue
 		}
 		if some {

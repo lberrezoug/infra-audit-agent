@@ -170,14 +170,10 @@ func (l *Local) OldTLS(ctx context.Context, addr, host string) (bool, error) {
 }
 
 // refusesVersion tells the alerts that refuse a version (RFC 8446, section 6.2)
-// from those about something else, such as an unknown name. crypto/tls does not
+// from the others: "handshake failure" can be about the ciphers or a certificate. crypto/tls does not
 // export the type of its alerts, only their text.
 func refusesVersion(alert error) bool {
-	switch alert.Error() {
-	case "tls: protocol version not supported", "tls: handshake failure", "tls: insufficient security level":
-		return true
-	}
-	return false
+	return alert.Error() == "tls: protocol version not supported"
 }
 
 // MaxBody is the most a Get reads of a response body.
