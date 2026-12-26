@@ -26,13 +26,21 @@ const (
 type Exposure struct{}
 
 func (Exposure) Name() string               { return "exposure" }
-func (Exposure) Applies(e collect.Env) bool { return e.HasPlesk }
+func (Exposure) Applies(e collect.Env) bool { return e.HasPlesk || (e.HasWeb && !e.OtherPanel) }
 
 func (Exposure) Collect(ctx context.Context, d collect.Deps) (map[string]any, error) {
 	if d.Probe == nil {
 		return nil, fmt.Errorf("no prober")
 	}
-	hosted, domains := hostedSites(ctx, d)
+	var (
+		hosted  map[string]hostedSite
+		domains []string
+	)
+	if hasPlesk(d) {
+		hosted, domains = hostedSites(ctx, d)
+	} else {
+		hosted, domains = plainHosted(d.FS)
+	}
 	if domains == nil {
 		return nil, fmt.Errorf("hosted domains could not be listed")
 	}
@@ -73,7 +81,7 @@ func (Exposure) Collect(ctx context.Context, d collect.Deps) (map[string]any, er
 		// Slow sites do not take the time of those that come after.
 		siteCtx, done := context.WithTimeout(ctx, fairShare(time.Until(end), min(hostedLeft, maxExposureSites+1-examined), siteBudget))
 		hostedLeft--
-		looked[i] = exposure.Look(siteCtx, siteProber(d.Probe, h.ssl), h.ip, dom, exposure.Common)
+		looked[i] = exposure.Look(siteCtx, siteProber(d.Probe, h.ssl), h.ip, dom, h.checks())
 		done()
 	}
 	// Some answers were missing (a busy site, a slow firewall): once more, when
@@ -96,7 +104,7 @@ func (Exposure) Collect(ctx context.Context, d collect.Deps) (map[string]any, er
 			slow = sl.Slower(3)
 		}
 		retries--
-		if again := exposure.Look(siteCtx, slow, hosted[dom].ip, dom, exposure.Common); again.Reachable && (!r.Reachable || again.Errors < r.Errors) {
+		if again := exposure.Look(siteCtx, slow, hosted[dom].ip, dom, hosted[dom].checks()); again.Reachable && (!r.Reachable || again.Errors < r.Errors) {
 			looked[i] = again
 		}
 		done()
@@ -124,6 +132,22 @@ func (Exposure) Collect(ctx context.Context, d collect.Deps) (map[string]any, er
 		sites[i] = s
 	}
 	return map[string]any{"sites": sites}, nil
+}
+
+// checks leaves out the status page of a site Apache answers itself: "Require
+// local" (Debian, Ubuntu) opens it to this server and to nobody else. Its
+// settings say whether it is open.
+func (s hostedSite) checks() []exposure.Check {
+	if !s.apache {
+		return exposure.Common
+	}
+	var out []exposure.Check
+	for _, c := range exposure.Common {
+		if c.ID != "server_status" {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // inTurn gives the order of a list that says whose each item is: the first one of

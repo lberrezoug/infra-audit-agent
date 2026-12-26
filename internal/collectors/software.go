@@ -228,6 +228,16 @@ var packaged = []struct {
 	{"docker", regexp.MustCompile(`^(docker-ce|docker\.io|moby-engine)$`)},
 	{"podman", regexp.MustCompile(`^podman$`)},
 	{"nodejs", regexp.MustCompile(`^nodejs$`)},
+	{"haproxy", regexp.MustCompile(`^haproxy$`)},
+	{"varnish", regexp.MustCompile(`^varnish$`)},
+	{"lighttpd", regexp.MustCompile(`^lighttpd$`)},
+	{"openlitespeed", regexp.MustCompile(`^openlitespeed$`)},
+	{"caddy", regexp.MustCompile(`^caddy$`)},
+	{"memcached", regexp.MustCompile(`^memcached$`)},
+	{"mongodb", regexp.MustCompile(`^mongodb-org-server$`)},
+	{"rabbitmq", regexp.MustCompile(`^rabbitmq-server$`)},
+	{"supervisor", regexp.MustCompile(`^supervisor$`)},
+	{"grafana", regexp.MustCompile(`^grafana(-enterprise)?$`)},
 }
 
 // packagedServices lists the main services with the version of their package.
@@ -240,7 +250,11 @@ func packagedServices(pkgs []installed, dpkg bool) []any {
 				continue
 			}
 			seen[p.version] = true
-			out = append(out, map[string]any{"name": s.service, "pkg_version": p.version})
+			one := map[string]any{"name": s.service, "pkg_version": p.version}
+			if p.foreign { // its corrections do not come from the system
+				one["foreign"] = true
+			}
+			out = append(out, one)
 		}
 	}
 	return out

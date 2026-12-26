@@ -14,8 +14,10 @@ import (
 // 1.5: unread facts left out instead of false, 0 or [], uploads_unreadable,
 // section notes on "ok" sections that could not read everything; 1.6: IPv6
 // firewall, remote backups, latest_dump_age_h counts successful backups only;
-// 1.7: inventory and audit modules).
-const SchemaVersion = "1.7"
+// 1.7: inventory and audit modules; 1.8: servers without a control panel:
+// settings of nginx, Apache and PHP, exposure section, program behind each
+// open port, renewal of the certificates).
+const SchemaVersion = "1.8"
 
 // Status of one section.
 type Status string

@@ -2,7 +2,10 @@ package probe
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
+	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -109,5 +112,29 @@ func TestOnlyAddressesOfThisServerAreProbed(t *testing.T) {
 		if _, err := p.Cert(context.Background(), addr, "lab-wp.test"); !errors.Is(err, errNotLocal) {
 			t.Errorf("Cert %s: %v", addr, err)
 		}
+	}
+}
+
+func TestOldTLS(t *testing.T) {
+	for name, c := range map[string]struct {
+		min, max uint16
+		old      bool
+	}{"old versions kept": {tls.VersionTLS10, tls.VersionTLS13, true}, "1.1 only": {tls.VersionTLS11, tls.VersionTLS11, true}, "modern": {tls.VersionTLS12, tls.VersionTLS13, false}} {
+		srv := httptest.NewUnstartedServer(http.NotFoundHandler())
+		srv.TLS = &tls.Config{MinVersion: c.min, MaxVersion: c.max}
+		srv.Config.ErrorLog = log.New(io.Discard, "", 0)
+		srv.StartTLS()
+		_, port, _ := net.SplitHostPort(srv.Listener.Addr().String())
+		old, err := (&Local{Port: port, Timeout: 5 * time.Second}).OldTLS(context.Background(), "127.0.0.1", "a.example.test")
+		if err != nil || old != c.old {
+			t.Errorf("%s: %v %v", name, old, err)
+		}
+		srv.Close()
+	}
+	ln, _ := net.Listen("tcp", "127.0.0.1:0")
+	_, port, _ := net.SplitHostPort(ln.Addr().String())
+	_ = ln.Close()
+	if _, err := (&Local{Port: port, Timeout: time.Second}).OldTLS(context.Background(), "127.0.0.1", "a.example.test"); err == nil {
+		t.Error("no answer is not a refusal")
 	}
 }

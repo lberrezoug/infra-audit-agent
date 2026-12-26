@@ -126,6 +126,7 @@ type hostedSite struct {
 	ip      string // address the site is served on
 	hosting string // "physical", "none" (forwarding or no hosting) or "unknown"
 	ssl     bool
+	apache  bool // answered by Apache itself (servers without a control panel)
 }
 
 // customer is the folder that holds the site, which its owner may share between

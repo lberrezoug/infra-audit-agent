@@ -44,13 +44,16 @@ The normal traces of the tools it runs, and the measured load, are described in
 | System: updates, end of support, disks, memory, failed services | Yes | Yes |
 | Security: SSH, firewall, Fail2ban, accounts, hardening, integrity | Yes | Yes |
 | Installed packages, compared with public vulnerability lists | Yes | Yes |
-| Websites: certificates and HTTPS (nginx, Apache) | Yes | Yes |
+| Websites: certificates and HTTPS (nginx, Apache) | Yes | Yes, with old TLS versions and automatic renewal |
+| Settings of nginx and Apache: folder lists, status pages, folders served too widely | No | Yes |
+| Program, account and service behind each open port | No | Yes |
 | MariaDB and MySQL | Yes | Yes |
 | Mail: SPF, DKIM, DMARC, open relay, queue, stolen mailboxes | Yes | Partly |
 | DNS, high availability, error logs | Yes | Partly |
 | Backups: schedule, age, remote copy | Yes | Partly |
-| Exposed files and security headers | Yes | Planned |
-| PHP settings | Yes | Planned |
+| Exposed files and security headers | Yes | Yes |
+| PHP and PHP-FPM settings | Yes | Yes |
+| HAProxy, Varnish, Caddy, lighttpd, OpenLiteSpeed | No | Version only |
 | WordPress, Laravel, Node.js | Yes | Planned |
 | Docker | Number of containers | Number of containers |
 
@@ -63,8 +66,7 @@ The full list, section by section, is in [docs/reference.md](docs/reference.md).
 
 In this order; nothing below is available yet.
 
-1. **Servers without a control panel**, the whole chain of a web application: nginx and Apache settings, PHP-FPM,
-   exposed files, the program behind each open port; then Laravel, WordPress and other PHP applications;
+1. **Servers without a control panel**, the rest of the chain of a web application: Laravel, WordPress and other PHP applications;
    Docker, Traefik and Caddy; Node.js, Python and Java; PostgreSQL, Redis, MongoDB and Memcached; background jobs,
    administration tools and secrets left readable.
 2. **Assisted corrections**: the agent shows what it would change, and does nothing without a "yes" typed on the

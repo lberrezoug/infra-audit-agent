@@ -44,8 +44,18 @@ Zimbra): it writes these settings its own way, and the agent leaves them alone.
 
 The websites are read from the settings of nginx and Apache (name, HTTPS, redirect, certificate; with
 `--deep`, the files of their folders), the mail server from `postconf`, and the database on its local
-socket as `root`, with the same read-only queries. For backups, the agent looks for known tools, scheduled
-tasks and the age of the latest archive in the usual folders; it opens none of them. What only a control
+socket as `root`, with the same read-only queries. Of nginx and Apache, the agent also keeps: whether a site
+lists the files of a folder, serves a whole branch of the system (`/`, `/etc`, `/home`) or shows its status page
+to anyone, whether the version is announced, a few limits, and how many of their settings an account other than
+`root` can change. Of PHP: the versions in use, `display_errors`, `expose_php`, OPcache, the size limits, and
+for each PHP-FPM pool its name, account and limits. Each HTTPS site is asked once whether it still accepts
+TLS 1.0 or 1.1. For certificates, the agent looks for the task that renews them (Certbot, acme.sh).
+
+For each open port, the agent reports the name of the program, its system account and its systemd service, read
+from `/proc`. It does not read their command line or environment, which can hold passwords (the only command
+line read on the server is the title PHP-FPM gives its own processes, to measure their memory).
+
+For backups, the agent looks for known tools, scheduled tasks and the age of the latest archive in the usual folders; it opens none of them. What only a control
 panel knows (mailboxes, subscriptions, WordPress details) is left out, and the inside of Docker containers
 is not checked.
 

@@ -74,7 +74,11 @@ func (Security) Collect(ctx context.Context, d collect.Deps) (map[string]any, er
 		f["ipv6_public"] = false // IPv6 is disabled in the kernel
 	}
 	if out, err := run(ctx, d, "listening"); err == nil {
-		f["listening"] = parseListening(out)
+		ports := parseListening(out)
+		if !hasPlesk(d) {
+			f["port_programs"] = withOwners(d.FS, ports)
+		}
+		f["listening"] = ports
 	}
 	for _, unit := range []string{"ssh", "sshd"} {
 		// A server under heavy attack writes more than one command may return:

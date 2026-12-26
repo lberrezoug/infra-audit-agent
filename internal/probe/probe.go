@@ -29,6 +29,7 @@ type Cert struct {
 type Prober interface {
 	Cert(ctx context.Context, addr, host string) (Cert, error)
 	Get(ctx context.Context, addr, host, path string) (Response, error)
+	OldTLS(ctx context.Context, addr, host string) (bool, error)
 }
 
 // Local connects to the given address of this server on Port, with the
@@ -136,6 +137,38 @@ func (l *Local) Cert(ctx context.Context, addr, host string) (Cert, error) {
 	}, nil
 }
 
+// OldTLS tells whether the site still accepts TLS 1.0 or 1.1, which RFC 8996
+// forbids. An error means that no answer was given, not that it refused.
+func (l *Local) OldTLS(ctx context.Context, addr, host string) (bool, error) {
+	target, err := l.target(addr, host)
+	if err != nil {
+		return false, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, l.Timeout)
+	defer cancel()
+	raw, err := (&net.Dialer{}).DialContext(ctx, "tcp", target)
+	if err != nil {
+		return false, err
+	}
+	defer raw.Close()
+	cfg := l.tlsConfig(host)
+	cfg.MinVersion, cfg.MaxVersion = tls.VersionTLS10, tls.VersionTLS11 // #nosec G402 -- asking for the old versions is the point of this probe
+	for _, list := range [][]*tls.CipherSuite{tls.CipherSuites(), tls.InsecureCipherSuites()} {
+		for _, c := range list {
+			cfg.CipherSuites = append(cfg.CipherSuites, c.ID)
+		}
+	}
+	err = tls.Client(raw, cfg).HandshakeContext(ctx)
+	if err == nil {
+		return true, nil
+	}
+	var op *net.OpError
+	if errors.As(err, &op) && op.Op == "remote error" { // a TLS alert: refused
+		return false, nil
+	}
+	return false, err
+}
+
 // MaxBody is the most a Get reads of a response body.
 const MaxBody = 2048
 
@@ -215,6 +248,7 @@ type Fake struct {
 	Statuses  map[string]int      // key: host + path
 	Responses map[string]Response // key: host + path
 	Defaults  map[string]Response // key: host; answer for any other path
+	Old       map[string]bool     // key: host; whether it accepts TLS 1.0 or 1.1 (absent: no answer)
 	Fail      map[string]bool     // key: host + path, or host + "*" for every path; no answer
 }
 
@@ -224,6 +258,14 @@ func (f Fake) Cert(_ context.Context, _, host string) (Cert, error) {
 		return Cert{}, errors.New("no certificate")
 	}
 	return c, nil
+}
+
+func (f Fake) OldTLS(_ context.Context, _, host string) (bool, error) {
+	old, ok := f.Old[host]
+	if !ok {
+		return false, errors.New("no answer")
+	}
+	return old, nil
 }
 
 // Get answers from Responses, then Statuses (code only), then Default, then 404.

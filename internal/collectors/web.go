@@ -206,38 +206,81 @@ func fpmPools(fsys fs.FS) (pools []map[string]any, users []string) {
 			continue
 		}
 		version := strings.Split(p, "/")[3]
+		read := poolsIn(b)
+		if len(read) == 0 {
+			read = []fpmPool{{}}
+		}
+		last := read[len(read)-1] // Plesk writes one pool per file
 		pool := map[string]any{"php": version}
-		limit, user := "", ""
-		for _, l := range strings.Split(string(b), "\n") {
-			l = strings.TrimSpace(l)
-			if m := poolHeaderRe.FindStringSubmatch(l); m != nil {
-				pool["domain"] = m[1]
-			}
-			if k, v, ok := strings.Cut(l, "="); ok {
-				switch strings.TrimSpace(k) {
-				case "user":
-					user = strings.TrimSpace(v)
-				case "pm":
-					pool["pm"] = strings.TrimSpace(v)
-				case "pm.max_children":
-					delete(pool, "max_children")
-					if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && n > 0 {
-						pool["max_children"] = n
-					}
-				case "php_value[memory_limit]", "php_admin_value[memory_limit]":
-					limit = strings.Trim(strings.TrimSpace(v), `"`)
-				}
-			}
+		if last.name != "" {
+			pool["domain"] = last.name
 		}
-		if limit == "" {
-			limit = siteMemoryLimit(fsys, pool["domain"], version)
+		if last.limit == "" {
+			last.limit = siteMemoryLimit(fsys, pool["domain"], version)
 		}
-		if mb, ok := parseMemoryLimit(limit); ok {
-			pool["memory_limit_mb"] = mb
-		}
-		pools, users = append(pools, pool), append(users, user)
+		last.into(pool)
+		pools, users = append(pools, pool), append(users, last.user)
 	}
 	return pools, users
+}
+
+// fpmPool is one pool of a PHP-FPM file.
+type fpmPool struct {
+	name, user, pm, listen string
+	children               int
+	limit                  string // memory_limit
+	displayErrors          string
+}
+
+func (p fpmPool) into(pool map[string]any) {
+	if p.pm != "" {
+		pool["pm"] = p.pm
+	}
+	if p.children > 0 {
+		pool["max_children"] = p.children
+	}
+	if mb, ok := parseMemoryLimit(p.limit); ok {
+		pool["memory_limit_mb"] = mb
+	}
+}
+
+// poolsIn reads the pools of one file; "[global]" is not one.
+func poolsIn(b []byte) []fpmPool {
+	var out []fpmPool
+	cur := fpmPool{}
+	flush := func() {
+		if cur != (fpmPool{}) && cur.name != "global" {
+			out = append(out, cur)
+		}
+	}
+	for _, l := range strings.Split(string(b), "\n") {
+		l = strings.TrimSpace(l)
+		if m := poolHeaderRe.FindStringSubmatch(l); m != nil {
+			flush()
+			cur = fpmPool{name: m[1]}
+		}
+		k, v, ok := strings.Cut(l, "=")
+		if !ok {
+			continue
+		}
+		v = strings.TrimSpace(v)
+		switch strings.TrimSpace(k) {
+		case "user":
+			cur.user = strings.ReplaceAll(v, "$pool", cur.name)
+		case "listen":
+			cur.listen = strings.ReplaceAll(v, "$pool", cur.name)
+		case "pm":
+			cur.pm = v
+		case "pm.max_children":
+			cur.children, _ = strconv.Atoi(v)
+		case "php_value[memory_limit]", "php_admin_value[memory_limit]":
+			cur.limit = strings.Trim(v, `"`)
+		case "php_flag[display_errors]", "php_admin_flag[display_errors]", "php_value[display_errors]", "php_admin_value[display_errors]":
+			cur.displayErrors = v
+		}
+	}
+	flush()
+	return out
 }
 
 // siteMemoryLimit reads memory_limit from the site's php.ini written by

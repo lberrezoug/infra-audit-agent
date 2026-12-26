@@ -77,12 +77,28 @@ func plainBackups(ctx context.Context, d collect.Deps, now time.Time) (map[strin
 // backup. The daily copy dpkg makes of its own list is not one. sure is false
 // when a task could not be read: "none" is then not certain.
 func backupScheduled(fsys fs.FS) (found, sure bool) {
+	return jobSearch{words: backupWords, not: systemOwnJob, accounts: backupAccounts}.in(fsys)
+}
+
+// jobSearch looks for a scheduled task by the words of its command.
+type jobSearch struct {
+	words    *regexp.Regexp
+	not      *regexp.Regexp  // names of tasks that never count (nil: none)
+	accounts map[string]bool // whose crontab counts; that of anyone else leaves a doubt
+}
+
+// noSystemd is how Debian writes a task that does nothing when systemd runs the
+// server, its timer doing the work.
+var noSystemd = regexp.MustCompile(`!\s+-d\s+/run/systemd/system`)
+
+func (j jobSearch) in(fsys fs.FS) (found, sure bool) {
 	sure = true
 	unread := func(err error) {
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			sure = false
 		}
 	}
+	_, serr := fs.Stat(fsys, "run/systemd/system")
 	has := func(name string) bool {
 		name, err := safefs.Resolve(fsys, name) // a script is often a link
 		if err != nil {
@@ -95,12 +111,13 @@ func backupScheduled(fsys fs.FS) (found, sure bool) {
 			return false
 		}
 		for _, l := range strings.Split(string(b), "\n") {
-			if l = strings.TrimSpace(l); l != "" && l[0] != '#' && backupWords.MatchString(l) {
+			if l = strings.TrimSpace(l); l != "" && l[0] != '#' && j.words.MatchString(l) && (serr != nil || !noSystemd.MatchString(strings.ReplaceAll(l, `\!`, "!"))) {
 				return true
 			}
 		}
 		return false
 	}
+	counts := func(name string) bool { return j.not == nil || !j.not.MatchString(name) }
 	if has("etc/crontab") || has("etc/anacrontab") {
 		return true, true
 	}
@@ -111,7 +128,7 @@ func backupScheduled(fsys fs.FS) (found, sure bool) {
 			continue
 		}
 		for _, e := range entries {
-			if !e.IsDir() && !systemOwnJob.MatchString(e.Name()) && has(dir+"/"+e.Name()) {
+			if !e.IsDir() && counts(e.Name()) && has(dir+"/"+e.Name()) {
 				return true, true
 			}
 		}
@@ -126,16 +143,16 @@ func backupScheduled(fsys fs.FS) (found, sure bool) {
 			if e.IsDir() || !has(dir+"/"+e.Name()) {
 				continue
 			}
-			if backupAccounts[e.Name()] {
+			if j.accounts[e.Name()] {
 				return true, true
 			}
-			sure = false // the job of one person: it may save the server, or nothing
+			sure = false // the job of one person: it may do it for the server, or not
 		}
 	}
 	entries, err := safefs.ReadDir(fsys, "etc/systemd/system/timers.target.wants", maxJobs)
 	unread(err)
 	for _, e := range entries {
-		if !systemOwnJob.MatchString(e.Name()) && backupWords.MatchString(e.Name()) {
+		if counts(e.Name()) && j.words.MatchString(e.Name()) {
 			return true, true
 		}
 	}

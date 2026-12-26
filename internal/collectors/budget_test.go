@@ -169,7 +169,7 @@ func TestTheFirstSitesAreExaminedOnAVeryLargeServer(t *testing.T) {
 		fmt.Fprintf(&list, "s%d.test\n", i)
 	}
 	info := lab(t, "site-info_lab-wp.test")
-	d := collect.Deps{FS: fstest.MapFS{}, Probe: probe.Fake{}, Run: runnerFunc(func(_ context.Context, id string, _ ...string) (runner.Result, error) {
+	d := collect.Deps{FS: fstest.MapFS{"usr/sbin/plesk": file("")}, Probe: probe.Fake{}, Run: runnerFunc(func(_ context.Context, id string, _ ...string) (runner.Result, error) {
 		return runner.Result{Stdout: map[string][]byte{"domains": []byte(list.String()), "site-info": info}[id]}, nil
 	})}
 	f, err := Exposure{}.Collect(context.Background(), d)
