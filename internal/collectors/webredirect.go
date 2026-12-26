@@ -95,6 +95,9 @@ func allOf[T any](list []T, f func(T) (yes, sure bool)) (yes, sure bool) {
 // matches applies a regular expression of the settings; sure is false when Go
 // does not read it.
 func (w *webConf) matches(pattern, value string, fold bool) (yes, sure bool) {
+	if len(pattern) > 1000 {
+		return false, false
+	}
 	if fold {
 		pattern = "(?i)" + pattern
 	}

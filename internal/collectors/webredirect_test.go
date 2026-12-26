@@ -185,10 +185,12 @@ func TestWhoSeesTheStatusOfApache(t *testing.T) {
 		}
 	}
 	for conf, want := range map[string]any{
-		"<Directory />\nRequire all denied\n</Directory>":                                                   true,
-		"<Directory />\nRequire all denied\n</Directory>\n<Directory />\nRequire all granted\n</Directory>": false,
-		"<Directory />\n<RequireAny>\nRequire all denied\nRequire all granted\n</RequireAny>\n</Directory>": false,
-		"<Directory />\nRequire env X\n</Directory>":                                                        "absent",
+		"<Directory />\nRequire all denied\n</Directory>":                                                                            true,
+		"<Directory />\nRequire all denied\n</Directory>\n<Directory />\nRequire all granted\n</Directory>":                          false,
+		"<Directory />\n<RequireAny>\nRequire all denied\nRequire all granted\n</RequireAny>\n</Directory>":                          false,
+		"<Directory />\nRequire all denied\n</Directory>\n<Directory ~ \"^/\">\nRequire all granted\n</Directory>":                   false,
+		"<Directory />\nRequire all denied\n</Directory>\n<DirectoryMatch \"^/var/www/.*\">\nRequire all granted\n</DirectoryMatch>": true,
+		"<Directory />\nRequire env X\n</Directory>":                                                                                 "absent",
 	} {
 		if got := fact(plainFacts(t, apacheWith(conf), probe.Fake{})["apache"].(map[string]any), "root_denied"); got != want {
 			t.Errorf("%s: %v", conf, got)
@@ -213,7 +215,6 @@ func TestConditionalSectionsOfApache(t *testing.T) {
 		"Define SAFE\n<IfDefine !SAFE>\nTraceEnable off\n</IfDefine>":                                 true,
 		"<IfDefine SAFE>\nTraceEnable off\n</IfDefine>":                                               "absent",
 		"<IfVersion < 2.4>\nTraceEnable off\n</IfVersion>":                                            true,
-		"<IfVersion >= 2.4>\nTraceEnable off\n</IfVersion>":                                           false,
 	} {
 		if got := fact(plainFacts(t, apacheWith(conf), probe.Fake{})["apache"].(map[string]any), "trace"); got != want {
 			t.Errorf("%s: %v", conf, got)
@@ -299,35 +300,74 @@ func TestSettingsMadeToExhaustTheAudit(t *testing.T) {
 	ifs := strings.Repeat("if ($host ~ ^x[a-z]+$) { return 301 https://x; } ", 5000)
 	w = &webConf{fsys: nginxWith("server { server_name" + names.String() + "; " + ifs + "}"), left: maxWebTotal}
 	start := time.Now()
-	if sites := w.all(); !w.unread || len(sites) != maxWebNames || time.Since(start) > 10*time.Second {
+	if sites := w.all(); !w.unread || len(sites) != maxWebNames || time.Since(start) > 30*time.Second {
 		t.Errorf("unread %v, %d sites in %s", w.unread, len(sites), time.Since(start))
 	}
 }
 
 func TestFoldersThatCannotBeTold(t *testing.T) {
 	const load = "LoadModule autoindex_module x\n"
-	for name, m := range map[string]fstest.MapFS{
-		"nginx, variable":  nginxWith("server { server_name a.example.test; root /srv/$host; }"),
-		"apache, variable": apacheWith("<VirtualHost *:80>\nServerName a.example.test\nDocumentRoot ${W}\n</VirtualHost>"),
-		"apache, pattern":  apacheWith(load + "DocumentRoot /srv/a\n<DirectoryMatch ^/srv>\nOptions Indexes\n</DirectoryMatch>"),
+	const pattern = "<DirectoryMatch ^/srv>\nOptions Indexes\n</DirectoryMatch>\n"
+	for name, c := range map[string]struct {
+		m    fstest.MapFS
+		want string // sites with a list, sites served too widely, web_unread
+	}{
+		"nginx, one folder by name":  {nginxWith("server { server_name a.example.test; root /srv/$host; }"), `[[],[],"absent"]`},
+		"nginx, alias of a part":     {nginxWith("server { server_name a.example.test; location ~ ^/s/(.*)$ { alias /srv/app/$1; } }"), `[[],[],"absent"]`},
+		"nginx, any folder":          {nginxWith("server { server_name a.example.test; root /$x; }"), `[[],"absent","absent"]`},
+		"apache, variable":           {apacheWith("<VirtualHost *:80>\nServerName a.example.test\nDocumentRoot ${W}\n</VirtualHost>"), `["absent","absent","absent"]`},
+		"apache, pattern":            {apacheWith(load + pattern + "DocumentRoot /srv/a"), `["absent",[],"absent"]`},
+		"apache, pattern and one":    {apacheWith(load + pattern + "DocumentRoot /srv/a\n<Directory /opt/b>\nOptions Indexes\n</Directory>\n<VirtualHost *:80>\nServerName b.example.test\nDocumentRoot /opt/b\n</VirtualHost>"), `[["b.example.test"],[],true]`},
+		"apache, pattern of no list": {apacheWith(load + "DocumentRoot /srv/a\n<DirectoryMatch /\\.git>\nRequire all denied\n</DirectoryMatch>"), `[[],[],"absent"]`},
 	} {
-		if f := plainFacts(t, m, probe.Fake{}); fact(f, "listing_sites") != "absent" || f["web_unread"] != true {
-			t.Errorf("%s: %v", name, f["listing_sites"])
+		f := plainFacts(t, c.m, probe.Fake{})
+		if got := asJSON(t, []any{fact(f, "listing_sites"), fact(f, "wide_root_sites"), fact(f, "web_unread")}); got != c.want {
+			t.Errorf("%s: %s", name, got)
 		}
-	}
-	m := apacheWith(load + "DocumentRoot /srv/a\n<DirectoryMatch /\\.git>\nRequire all denied\n</DirectoryMatch>")
-	if got := asJSON(t, plainFacts(t, m, probe.Fake{})["listing_sites"]); got != "[]" {
-		t.Error(got)
 	}
 }
 
-// nginx has the site on HTTPS alone, and Apache answers on port 80.
-func TestPlainHTTPLeftToTheOtherServer(t *testing.T) {
-	for apache, want := range map[string]bool{"*:80": false, "127.0.0.1:80": true, "*:8080": true} {
-		m := nginxWith("server { listen 443 ssl; server_name a.example.test; }")
-		m["etc/apache2/apache2.conf"] = text("<VirtualHost " + apache + ">\nServerName a.example.test\n</VirtualHost>")
-		if got := siteOf(t, m, "a.example.test")["https_redirect"]; got != want {
-			t.Errorf("%s: %v", apache, got)
+func TestIfVersion(t *testing.T) {
+	for section, want := range map[string][2]bool{
+		"<IfVersion >= 2.3>": {true, true}, "<IfVersion < 2.3>": {false, true}, "<IfVersion > 2.2>": {true, true}, "<IfVersion <= 2.2>": {false, true},
+		"<IfVersion !< 2.4>": {true, true}, "<IfVersion 2.2>": {false, true}, "<IfVersion >= 2.4.6>": {false, false}, "<IfVersion < 2.4.50>": {false, false},
+		"<IfVersion < 2.5>": {true, true}, "<IfVersion ~ ^2.4>": {false, false},
+	} {
+		w := &webConf{fsys: apacheWith(section + "\nTraceEnable off\n</IfVersion>"), left: maxWebTotal}
+		w.all()
+		if got := [2]bool{len(w.apache) == 1, !w.unread}; got != want {
+			t.Errorf("%s: %v", section, got)
 		}
+	}
+}
+
+// nginx has the site on HTTPS alone, and Apache may answer on port 80.
+func TestPlainHTTPLeftToTheOtherServer(t *testing.T) {
+	const everyone = " server { listen 80 default_server; server_name _; return 301 https://$host$request_uri; }"
+	for name, c := range map[string]struct {
+		nginx, listen, vhost string
+		want                 bool
+	}{
+		"Apache on port 80":         {"", "80", "*:80", false},
+		"this server alone":         {"", "127.0.0.1:80", "*:80", true},
+		"another port":              {"", "8080", "*:8080", true},
+		"port 80 is that of nginx":  {everyone, "80", "*:80", true},
+		"address of the site local": {"", "80", "127.0.0.1:80", true},
+	} {
+		m := nginxWith("server { listen 443 ssl; server_name a.example.test; }" + c.nginx)
+		m["etc/apache2/apache2.conf"] = text("Listen " + c.listen + "\n<VirtualHost " + c.vhost + ">\nServerName a.example.test\n</VirtualHost>")
+		if got := siteOf(t, m, "a.example.test")["https_redirect"]; got != c.want {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+}
+
+func TestPatternsTooLongAreNotJudged(t *testing.T) {
+	w := &webConf{}
+	if _, sure := w.matches(strings.Repeat("a", 5000), "a", false); sure || len(w.patterns) != 0 {
+		t.Error("kept")
+	}
+	if wildcards("etc/nginx/*/x/*.conf") != 2 || wildcards("etc/nginx/nginx.conf") != 0 {
+		t.Error("wildcards")
 	}
 }

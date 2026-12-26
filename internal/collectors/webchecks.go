@@ -359,7 +359,7 @@ func (w *webConf) apacheFolder(dir, site string, vhost []block) {
 	if folderList(w.apache, vhost, dir) {
 		w.listing = append(w.listing, site)
 	} else if loads(w.apache, "autoindex_module") && (listsByPattern(w.apache) || listsByPattern(vhost)) {
-		w.unsure = true
+		w.unsureList = true
 	}
 }
 
@@ -659,6 +659,21 @@ func (w *webConf) apacheFacts(ctx context.Context, f map[string]any) {
 		for _, d := range directories(w.apache, nil, "/") {
 			if v := accessOf(d.body); v != accessNone { // the last section replaces the others
 				root = v
+			}
+		}
+		for _, b := range w.apache {
+			pattern := ""
+			if b.name == "<directorymatch" && len(b.args) == 1 {
+				pattern = b.args[0]
+			} else if b.name == "<directory" && len(b.args) == 2 && b.args[0] == "~" {
+				pattern = b.args[1]
+			}
+			if v := accessOf(b.body); pattern != "" && v != accessNone {
+				if yes, sure := w.matches(pattern, "/", false); !sure {
+					root = accessUnclear
+				} else if yes {
+					root = v // applied after the plain ones
+				}
 			}
 		}
 		if root != accessUnclear {

@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"agent/internal/runner"
@@ -26,9 +27,9 @@ const (
 	maxWebTotal = 16 << 20 // all files
 	maxWebFiles = 2000
 	maxWebSites = 500
-	maxWebWords = 500_000   // words kept once the includes are expanded
-	maxWebNames = 2000      // names of one site
-	maxWebTests = 2_000_000 // conditions judged
+	maxWebWords = 500_000 // words kept once the includes are expanded
+	maxWebNames = 2000    // names of one site
+	maxWebTests = 500_000 // conditions judged
 	webDepth    = 8
 )
 
@@ -77,7 +78,9 @@ type webConf struct {
 	includes   int
 	tests      int                       // conditions judged
 	patterns   map[string]*regexp.Regexp // compiled once; nil when Go does not read one
-	unsure     bool                      // a folder of a site could not be told
+	unsureList bool                      // a site may show the list of a folder
+	unsureWide bool                      // a site may serve a whole branch of the system
+	nginx80    bool                      // nginx answers on port 80 to other machines
 	done       []string                  // files read since the main one
 	open       map[string]bool           // files being read, from the main one down
 	nginxRead  []string                  // files that were read
@@ -125,8 +128,9 @@ func siteName(names []string) string {
 // folder keeps the directory a site is served from.
 // site is its name, as siteName gives it.
 func (w *webConf) folder(dir, site string) {
-	if strings.Contains(dir, "$") {
-		w.partial, w.unsure = true, true
+	if fixed, _, ok := strings.Cut(dir, "$"); ok {
+		w.partial = true
+		w.unsureWide = w.unsureWide || tooWide.MatchString(fixed) // "/var/www/$host" is narrow, "/$x" may be anything
 		return
 	}
 	if !strings.HasPrefix(dir, "/") { // relative to the folder nginx was built with (Debian, Ubuntu, RHEL)
@@ -179,7 +183,7 @@ var confRoots = regexp.MustCompile(`^(etc|usr|opt|srv)/`)
 // include lists the files an "include" argument names, below root when it is
 // relative. Settings kept elsewhere are not read, and that is said.
 func (w *webConf) include(root, arg string) []string {
-	if w.includes++; w.includes > maxWebFiles {
+	if w.includes++; w.includes > maxWebFiles || w.tried > maxWebFiles {
 		w.miss()
 		return nil
 	}
@@ -187,7 +191,7 @@ func (w *webConf) include(root, arg string) []string {
 	if !strings.HasPrefix(arg, "/") {
 		p = path.Join(root, arg)
 	}
-	if !confRoots.MatchString(p) || strings.Contains(p, "$") {
+	if !confRoots.MatchString(p) || strings.Contains(p, "$") || wildcards(p) > 2 {
 		w.miss()
 		return nil
 	}
@@ -197,6 +201,17 @@ func (w *webConf) include(root, arg string) []string {
 	}
 	sort.Strings(names)
 	return names
+}
+
+// wildcards counts the folders of a path that hold one: each multiplies the reading.
+func wildcards(p string) int {
+	n := 0
+	for _, part := range strings.Split(p, "/") {
+		if strings.ContainsAny(part, "*?[") {
+			n++
+		}
+	}
+	return n
 }
 
 // block is one directive of nginx with its arguments and its content.
@@ -415,6 +430,7 @@ func (w *webConf) nginxSites() []webSite {
 		if !listens {
 			s.plain, s.on80 = true, true // nginx then listens on port 80
 		}
+		w.nginx80 = w.nginx80 || s.on80
 		names = w.few(names)
 		site := siteName(names)
 		if v, ok := setting(srv.body, "ssl_certificate"); ok {
@@ -565,9 +581,9 @@ func (w *webConf) apacheBlocks(root string, lines []string, pos *int, depth, nes
 		key := strings.ToLower(f[0])
 		section := key[0] == '<'
 		args := []string{}
-		for _, a := range f[1:] {
+		for i, a := range f[1:] {
 			a = strings.Trim(a, `"`)
-			if section {
+			if section && (a != ">" || i == len(f)-2) { // "<IfVersion > 2.2>" keeps the first one
 				a = strings.TrimRight(a, `">`)
 			}
 			if a != "" {
@@ -673,19 +689,42 @@ func (w *webConf) applies(section string, args []string) (yes, atStart bool) {
 	return true, false
 }
 
-// sinceApache24 judges "<IfVersion>" (mod_version) for any Apache 2.4; sure is
-// false when it depends on the exact version.
+var versionRe = regexp.MustCompile(`^(\d{1,3})(?:\.(\d{1,3}))?(?:\.(\d{1,3}))?$`)
+
+// sinceApache24 judges "<IfVersion>" (mod_version) for any Apache from 2.4.6,
+// the oldest one still met (Red Hat 7), to the end of 2.4; sure is false when
+// it depends on the exact version.
 func sinceApache24(args []string) (yes, sure bool) {
-	if len(args) != 2 || !slices.Contains([]string{"2", "2.0", "2.2", "2.4", "2.4.0"}, args[1]) {
+	if len(args) == 1 {
+		args = []string{"=", args[0]}
+	}
+	if len(args) != 2 {
 		return false, false
 	}
-	switch args[0] {
-	case ">=", "!<":
-		return true, true
-	case "<", "!>=":
-		return false, true
+	op, not := strings.CutPrefix(args[0], "!")
+	m := versionRe.FindStringSubmatch(args[1])
+	if m == nil {
+		return false, false
 	}
-	return false, false
+	n := 0
+	for _, part := range m[1:] {
+		v, _ := strconv.Atoi(part) // absent: 0
+		n = n*1000 + v
+	}
+	older, newer := n < 2_004_006, n >= 2_005_000 // than the Apache of this server
+	if !older && !newer {
+		return false, false
+	}
+	switch op {
+	case ">", ">=":
+		yes = older
+	case "<", "<=":
+		yes = newer
+	case "=", "==":
+	default:
+		return false, false
+	}
+	return yes != not, true
 }
 
 // few keeps the names of a site within a limit: each is compared with its conditions.
@@ -789,6 +828,7 @@ func (w *webConf) apacheSites() []webSite {
 		}
 		names = w.few(names)
 		if dir != "" {
+			w.unsureList = w.unsureList || strings.Contains(dir, "$")
 			w.folder(dir, siteName(names))
 			w.apacheFolder(dir, siteName(names), b.body)
 		}
@@ -819,7 +859,15 @@ func (w *webConf) all() []webSite {
 		}
 	}
 	w.apacheRead = w.done
-	out = append(out, w.apacheSites()...)
+	apache := w.apacheSites()
+	if w.nginx80 || !slices.ContainsFunc(w.apache, func(b block) bool {
+		return b.name == "listen" && len(b.args) > 0 && portOf(b.args[0]) == "80" && !onlyLocal(b.args[0])
+	}) {
+		for i := range apache {
+			apache[i].on80 = false // the port is not its own
+		}
+	}
+	out = append(out, apache...)
 	for _, name := range otherWebServers {
 		if _, err := fs.Stat(w.fsys, name); err == nil {
 			w.partial = true

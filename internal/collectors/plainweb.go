@@ -60,14 +60,17 @@ func plainWeb(ctx context.Context, d collect.Deps, now time.Time) (map[string]an
 	f["sites"] = sites
 	w.nginxFacts(ctx, f)
 	w.apacheFacts(ctx, f)
+	incomplete := w.unread
 	for key, list := range map[string][]string{"listing_sites": w.listing, "wide_root_sites": w.wide} {
-		if len(list) > 0 || !(w.unread || w.unsure) { // an empty list is only certain when everything was read
+		unsure := w.unread || (key == "listing_sites" && w.unsureList) || (key == "wide_root_sites" && w.unsureWide)
+		incomplete = incomplete || (unsure && len(list) > 0)
+		if len(list) > 0 || !unsure { // an empty list is only certain when everything was read
 			sort.Strings(list)
 			f[key] = toAny(slices.Compact(list))
 		}
 	}
 	// Said when it happens: what was not read is then missing from the lists above.
-	if w.unread || w.unsure {
+	if incomplete {
 		f["web_unread"] = true
 	}
 	if !phpRead {
