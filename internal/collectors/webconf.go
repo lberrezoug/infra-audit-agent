@@ -828,7 +828,6 @@ func (w *webConf) apacheSites() []webSite {
 		}
 		names = w.few(names)
 		if dir != "" {
-			w.unsureList = w.unsureList || strings.Contains(dir, "$")
 			w.folder(dir, siteName(names))
 			w.apacheFolder(dir, siteName(names), b.body)
 		}

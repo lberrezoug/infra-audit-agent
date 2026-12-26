@@ -316,6 +316,7 @@ func TestFoldersThatCannotBeTold(t *testing.T) {
 		"nginx, alias of a part":     {nginxWith("server { server_name a.example.test; location ~ ^/s/(.*)$ { alias /srv/app/$1; } }"), `[[],[],"absent"]`},
 		"nginx, any folder":          {nginxWith("server { server_name a.example.test; root /$x; }"), `[[],"absent","absent"]`},
 		"apache, variable":           {apacheWith("<VirtualHost *:80>\nServerName a.example.test\nDocumentRoot ${W}\n</VirtualHost>"), `["absent","absent","absent"]`},
+		"apache, main site":          {apacheWith(load + "Define W /srv/a\nDocumentRoot ${W}\n<Directory /srv/a>\nOptions Indexes\n</Directory>"), `["absent","absent","absent"]`},
 		"apache, pattern":            {apacheWith(load + pattern + "DocumentRoot /srv/a"), `["absent",[],"absent"]`},
 		"apache, pattern and one":    {apacheWith(load + pattern + "DocumentRoot /srv/a\n<Directory /opt/b>\nOptions Indexes\n</Directory>\n<VirtualHost *:80>\nServerName b.example.test\nDocumentRoot /opt/b\n</VirtualHost>"), `[["b.example.test"],[],true]`},
 		"apache, pattern of no list": {apacheWith(load + "DocumentRoot /srv/a\n<DirectoryMatch /\\.git>\nRequire all denied\n</DirectoryMatch>"), `[[],[],"absent"]`},
@@ -364,8 +365,18 @@ func TestPlainHTTPLeftToTheOtherServer(t *testing.T) {
 
 func TestPatternsTooLongAreNotJudged(t *testing.T) {
 	w := &webConf{}
-	if _, sure := w.matches(strings.Repeat("a", 5000), "a", false); sure || len(w.patterns) != 0 {
-		t.Error("kept")
+	for _, p := range []string{strings.Repeat("a", 5000), "(ab){1000}", "a{2,40}", "((a{9}){9}){9}"} {
+		if _, sure := w.matches(p, "a", false); sure || len(w.patterns) != 0 {
+			t.Errorf("%.20s: judged", p)
+		}
+	}
+	for i := range 2 * maxPatterns {
+		if yes, sure := w.matches(fmt.Sprintf("^a{2}%d$", i), fmt.Sprintf("aa%d", i), false); !yes || !sure {
+			t.Errorf("%d: not judged", i)
+		}
+	}
+	if len(w.patterns) != maxPatterns {
+		t.Error("kept without a limit")
 	}
 	if wildcards("etc/nginx/*/x/*.conf") != 2 || wildcards("etc/nginx/nginx.conf") != 0 {
 		t.Error("wildcards")

@@ -92,10 +92,18 @@ func allOf[T any](list []T, f func(T) (yes, sure bool)) (yes, sure bool) {
 	return sure && !no, sure
 }
 
+const (
+	maxPattern  = 200 // bytes of one regular expression
+	maxPatterns = 200 // kept compiled
+)
+
+// A repeat multiplies the size of a compiled expression: one of nine at most is accepted.
+var longRepeat = regexp.MustCompile(`\{[^}]*\d\d|\{.*\{`)
+
 // matches applies a regular expression of the settings; sure is false when Go
 // does not read it.
 func (w *webConf) matches(pattern, value string, fold bool) (yes, sure bool) {
-	if len(pattern) > 1000 {
+	if len(pattern) > maxPattern || longRepeat.MatchString(pattern) {
 		return false, false
 	}
 	if fold {
@@ -107,7 +115,9 @@ func (w *webConf) matches(pattern, value string, fold bool) (yes, sure bool) {
 			w.patterns = map[string]*regexp.Regexp{}
 		}
 		re, _ = regexp.Compile(pattern) // nil when it is not valid here
-		w.patterns[pattern] = re
+		if len(w.patterns) < maxPatterns {
+			w.patterns[pattern] = re
+		}
 	}
 	if re == nil {
 		return false, false

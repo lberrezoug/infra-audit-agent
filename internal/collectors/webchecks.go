@@ -353,6 +353,10 @@ func everywhere(all, http []block, name, def string) []string {
 
 // apacheFolder looks at the folder of a site: list of files, .htaccess, width.
 func (w *webConf) apacheFolder(dir, site string, vhost []block) {
+	if strings.Contains(dir, "$") { // folder() says the rest
+		w.unsureList = true
+		return
+	}
 	if tooWide.MatchString(dir) {
 		w.wide = append(w.wide, site)
 	}
