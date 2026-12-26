@@ -378,6 +378,13 @@ func TestPatternsTooLongAreNotJudged(t *testing.T) {
 	if len(w.patterns) != maxPatterns {
 		t.Error("kept without a limit")
 	}
+	w.compiled = maxCompiled
+	if _, sure := w.matches("^new$", "new", false); sure {
+		t.Error("compiled without a limit")
+	}
+	if yes, sure := w.matches("^a{2}1$", "aa1", false); !yes || !sure {
+		t.Error("one that is kept is still judged")
+	}
 	if wildcards("etc/nginx/*/x/*.conf") != 2 || wildcards("etc/nginx/nginx.conf") != 0 {
 		t.Error("wildcards")
 	}

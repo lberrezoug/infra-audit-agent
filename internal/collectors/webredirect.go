@@ -93,8 +93,9 @@ func allOf[T any](list []T, f func(T) (yes, sure bool)) (yes, sure bool) {
 }
 
 const (
-	maxPattern  = 200 // bytes of one regular expression
-	maxPatterns = 200 // kept compiled
+	maxPattern  = 200  // bytes of one regular expression
+	maxPatterns = 200  // kept compiled
+	maxCompiled = 5000 // in the whole reading
 )
 
 // A repeat multiplies the size of a compiled expression: one of nine at most is accepted.
@@ -113,6 +114,9 @@ func (w *webConf) matches(pattern, value string, fold bool) (yes, sure bool) {
 	if !known {
 		if w.patterns == nil {
 			w.patterns = map[string]*regexp.Regexp{}
+		}
+		if w.compiled++; w.compiled > maxCompiled {
+			return false, false
 		}
 		re, _ = regexp.Compile(pattern) // nil when it is not valid here
 		if len(w.patterns) < maxPatterns {

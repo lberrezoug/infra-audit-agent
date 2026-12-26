@@ -77,6 +77,7 @@ type webConf struct {
 	tried      int // files asked for, read or not
 	includes   int
 	tests      int                       // conditions judged
+	compiled   int                       // regular expressions
 	patterns   map[string]*regexp.Regexp // compiled once; nil when Go does not read one
 	unsureList bool                      // a site may show the list of a folder
 	unsureWide bool                      // a site may serve a whole branch of the system
